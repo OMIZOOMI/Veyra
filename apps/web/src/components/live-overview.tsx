@@ -41,6 +41,7 @@ export function LiveOverview({
               <p>
                 <strong>{comparison.headline}</strong>
               </p>
+              {comparison.suggestions && <p>{comparison.suggestions}</p>}
               {comparison.details.map((detail) => (
                 <p key={detail}>{detail}</p>
               ))}
@@ -58,6 +59,13 @@ export function LiveOverview({
                 : "No problems"}{" "}
               <em>flagged</em>
             </h2>
+          )}
+          {!comparison && !!report.navigationSuggestions?.length && (
+            <p>
+              {report.navigationSuggestions.length}{" "}
+              {report.navigationSuggestions.length === 1 ? "suggestion" : "suggestions"} worth
+              checking
+            </p>
           )}
           {limitNotice && <p className="scan-limit-notice">{limitNotice}</p>}
         </div>

@@ -11,6 +11,15 @@ Status: `[x]` done, `[ ]` pending. Days are sequencing guidance, not delivery pr
 - [ ] Verify the approved homepage and a live scan on Render’s assigned HTTPS address.
 - [ ] Run a guided scan with a tester who owns the target site.
 
+## Veyra V1.1 — Website Quality Intelligence
+
+- [x] Detect differently named links sharing a destination in one menu, missing declared same-page section IDs, and differing short labels across navigation areas.
+- [x] Keep suggestions separate from existing problem counts, retain observed evidence, and compare only when relevant pages were reviewed again.
+- [x] Test intentional repetition (Save, Sign Up, logo/Home, identical responsive menus), different anchors, and bounded observation coverage.
+- [ ] Owner review and release approval; keep current V1 live on Render until approved.
+
+Later releases (not implemented in this task): V1.2 pre-launch checks; V1.3 staging/live comparison; V2 visual and responsive inspection; V3 context-aware interaction testing; V4 repository integration and developer workflows.
+
 ## Veyra V2 — Inside the website
 
 - [x] Preserve the working V1 prototype, frozen archive, production app, and unrelated working-tree changes; create the new prototype only under `prototypes/veyra-v2/`.

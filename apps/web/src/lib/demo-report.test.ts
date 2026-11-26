@@ -10,6 +10,12 @@ describe("fixture report integrity", () => {
     expect(demoReport.evidence.every((item) => item.source === "fixture")).toBe(true);
     expect(new URL(demoReport.summary.targetUrl).hostname).toBe("acme.example");
   });
+  it("does not attach live navigation reviews to the demo", () => {
+    expect(demoReport.navigationSuggestions).toBeUndefined();
+    expect(ScanReportSchema.safeParse({ ...demoReport, navigationSuggestions: [] }).success).toBe(
+      false,
+    );
+  });
   it("retains disagreement in the sample verdicts", () => {
     expect(summarizeVerdicts(demoReport)).toEqual({
       confirmed: 3,

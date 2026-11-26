@@ -1,7 +1,8 @@
 import type { ScanReport } from "@crossexam/contracts";
 import { expect, it } from "vitest";
 import { liveReportFixture } from "../../../../tests/fixtures/live-report";
-import { compareScans, liveChecks, plainFinding } from "./live-checks";
+import { navigationReviewReport } from "../../../../tests/fixtures/navigation-review-report";
+import { compareScans, liveChecks, plainFinding, plainNavigationSuggestion } from "./live-checks";
 
 it("keeps check numbers stable across groups and separates errors from missing information", () => {
   const report = liveReportFixture("test-report");
@@ -195,4 +196,90 @@ it("does not compare reports from different targets or compare in reverse order"
   expect(compareScans(report, prior)).toBeUndefined();
   report.summary.targetUrl = "https://example.org/";
   expect(compareScans(prior, report)).toBeUndefined();
+});
+
+it("keeps all three navigation suggestions separate from existing problems and describes uncertainty", () => {
+  const report = navigationReviewReport("review");
+  expect(report.findings).toHaveLength(1);
+  expect(report.navigationSuggestions).toHaveLength(3);
+  const anchor = report.navigationSuggestions?.find(
+    (item) => item.rule === "MISSING_ANCHOR_TARGET",
+  );
+  if (!anchor) throw new Error("Missing anchor suggestion");
+  expect(plainNavigationSuggestion(anchor).result).toContain(
+    "may create it when it opens in a browser",
+  );
+  expect(liveChecks(report).filter((item) => item.state === "failed")).toHaveLength(1);
+});
+
+it("reports earlier suggestions no longer observed without calling them fixed problems", () => {
+  const prior = navigationReviewReport("review-before");
+  const report = navigationReviewReport("review-after", true);
+  expect(compareScans(prior, report)).toMatchObject({
+    headline: "Still 1 problem flagged",
+    suggestions:
+      "3 earlier suggestions no longer observed · No suggestions flagged on the pages reviewed",
+  });
+});
+
+it("does not claim suggestions disappeared when a relevant page was not reviewed again", () => {
+  const prior = navigationReviewReport("review-before");
+  const report = navigationReviewReport("review-after", true);
+  report.evidence = report.evidence.filter(
+    (item) => !(item.code === "DOCUMENT_STRUCTURE" && item.url.endsWith("/about")),
+  );
+  expect(compareScans(prior, report)?.suggestions).toBe(
+    "2 earlier suggestions no longer observed · No suggestions flagged on the pages reviewed · Some earlier suggestions could not be checked again.",
+  );
+});
+
+it("does not treat a capped navigation review as proof of absence", () => {
+  const prior = navigationReviewReport("review-before");
+  const report = navigationReviewReport("review-after", true);
+  const home = report.evidence.find(
+    (item) => item.code === "DOCUMENT_STRUCTURE" && item.url.endsWith(".com/"),
+  );
+  if (!home?.data) throw new Error("Missing home review");
+  home.data.navigationReviewComplete = false;
+  expect(compareScans(prior, report)?.suggestions).toBe(
+    "No suggestions flagged on the pages reviewed · Some earlier suggestions could not be checked again.",
+  );
+});
+
+it("does not label suggestions as new if the earlier report predates navigation review", () => {
+  const prior = liveReportFixture("old-report");
+  const report = navigationReviewReport("new-report");
+  report.summary.startedAt = "2026-10-01T11:00:00.000Z";
+  expect(compareScans(prior, report)?.suggestions).toBe("3 suggestions worth checking now");
+});
+
+it("retains a suggestion after a repeat scan and identifies newly observed ones only with matching coverage", () => {
+  const prior = navigationReviewReport("review-before");
+  prior.navigationSuggestions = prior.navigationSuggestions?.slice(0, 1);
+  const report = navigationReviewReport("review-after");
+  report.summary.startedAt = "2026-10-01T11:00:00.000Z";
+  expect(compareScans(prior, report)?.suggestions).toBe(
+    "2 new suggestions · 3 suggestions worth checking now",
+  );
+});
+
+it("does not claim the suggestions were gone when a repeat report has no navigation coverage", () => {
+  const prior = navigationReviewReport("review-before");
+  const report = navigationReviewReport("review-after", true);
+  report.evidence = report.evidence.filter((item) => item.code !== "DOCUMENT_STRUCTURE");
+  expect(compareScans(prior, report)?.suggestions).toBe(
+    "Some earlier suggestions could not be checked again.",
+  );
+});
+
+it("does not call a navigation label suggestion gone when it changes between conflicting and inconsistent labels", () => {
+  const prior = navigationReviewReport("review-before");
+  const report = navigationReviewReport("review-after", true);
+  const sameAddress = prior.navigationSuggestions?.find(
+    (suggestion) => suggestion.rule === "NAV_INCONSISTENT_LABEL",
+  );
+  if (!sameAddress) throw new Error("Missing label suggestion");
+  prior.navigationSuggestions = [sameAddress];
+  report.navigationSuggestions = [{ ...sameAddress, rule: "NAV_DUPLICATE_DESTINATION" }];
+  expect(compareScans(prior, report)?.suggestions).toBe("1 suggestion worth checking now");
 });

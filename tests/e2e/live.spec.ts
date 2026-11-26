@@ -3,6 +3,7 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { liveReportFixture } from "../fixtures/live-report";
+import { navigationReviewReport } from "../fixtures/navigation-review-report";
 
 let id: string;
 let filename: string;
@@ -471,6 +472,79 @@ test("plain report explains a broken link and scan again opens a fresh report", 
     );
     await page.getByRole("link", { name: "View previous report" }).click();
     await expect(page).toHaveURL(`/report/${id}`);
+  } finally {
+    await unlink(nextFile).catch(() => {});
+  }
+});
+
+test("navigation suggestions are separate from problems and repeat scans acknowledge observed changes", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await writeFile(filename, JSON.stringify(navigationReviewReport(id)));
+  const nextId = randomUUID();
+  const nextFile = path.join(path.dirname(filename), `${nextId}.json`);
+  await writeFile(nextFile, JSON.stringify(navigationReviewReport(nextId, true)));
+  try {
+    await page.goto(`/report/${id}`);
+    await expect(page.getByRole("heading", { name: "1 problem flagged" })).toBeVisible();
+    await expect(page.getByText("3 suggestions worth checking", { exact: true })).toBeVisible();
+    const suggestions = page.getByRole("region", { name: "Worth checking" });
+    await expect(suggestions.getByRole("listitem")).toHaveCount(3);
+    await expect(suggestions).toContainText("Product");
+    await expect(suggestions).toContainText("Demo");
+    await expect(suggestions).toContainText("Homepage · #showcase");
+    await expect(suggestions).toContainText("may create it when it opens in a browser");
+    await expect(suggestions).toContainText("Portfolio");
+    await expect(suggestions).toContainText("/about");
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download report" }).click();
+    const download = await downloadPromise;
+    const chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    const exported = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    expect(exported.summary.findingCount).toBe(1);
+    expect(exported.navigationSuggestions).toHaveLength(3);
+    await suggestions
+      .getByRole("button", { name: /See evidence for Homepage/ })
+      .first()
+      .click();
+    await expect(page.locator(".evidence-record")).toHaveCount(1);
+    await expect(page.locator(".observation-data")).toContainText("Product → /#showcase");
+    await page.getByRole("button", { name: "Investigation" }).click();
+    await page.getByRole("button", { name: "Problems", exact: true }).click();
+    await expect(
+      page.getByRole("region", { name: "Worth checking" }).getByRole("listitem"),
+    ).toHaveCount(3);
+    await page.getByRole("button", { name: "How to fix", exact: true }).click();
+    await expect(
+      page.getByRole("region", { name: "Worth checking" }).getByRole("listitem"),
+    ).toHaveCount(3);
+    await page.route("**/api/scans", (route) =>
+      route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ id: nextId }),
+      }),
+    );
+    await page.getByRole("button", { name: "Scan again", exact: true }).click();
+    await expect(page).toHaveURL(`/report/${nextId}?previous=${id}`);
+    await expect(page.getByText("Still 1 problem flagged", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("3 earlier suggestions no longer observed", { exact: false }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Worth checking" })).toContainText(
+      "No suggestions were flagged on the links reviewed.",
+    );
+    await expect(page.getByRole("link", { name: "View previous report" })).toHaveAttribute(
+      "href",
+      `/report/${id}`,
+    );
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    expect(errors).toEqual([]);
   } finally {
     await unlink(nextFile).catch(() => {});
   }

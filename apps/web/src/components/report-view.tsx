@@ -11,6 +11,7 @@ import { reportClaims } from "../lib/presentation";
 import { EvidenceArchive } from "./evidence-archive";
 import { FindingRow } from "./finding-row";
 import { LiveOverview } from "./live-overview";
+import { NavigationSuggestions } from "./navigation-suggestions";
 import { ReportOverview } from "./report-overview";
 import { ReportSolutions } from "./report-solutions";
 import { ScanForm } from "./scan-form";
@@ -361,6 +362,7 @@ export function ReportView({
                     : "No findings match this view. Review the evidence and scope before drawing broader conclusions."}
                 </p>
               )}
+              {live && <NavigationSuggestions report={report} onEvidence={showEvidence} />}
               <p className="archive-note">
                 {live
                   ? "Open a problem to see what happened, what to do next and the supporting checks."

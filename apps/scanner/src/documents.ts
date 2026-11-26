@@ -1,6 +1,7 @@
 import { load } from "cheerio/slim";
 import { discoveredUrl, referenceUrl } from "./crawl-policy";
 import { SCAN_LIMITS } from "./limits";
+import { inspectNavigation } from "./navigation-review";
 
 export function compact(value: string | undefined, max = SCAN_LIMITS.maxTextLength): string {
   return (value ?? "")
@@ -131,6 +132,7 @@ export function inspectHtml(body: Uint8Array, contentType: string, finalUrl: str
     mixedContent,
     mixedContentCount,
     navigation,
+    navigationReview: inspectNavigation($, finalUrl, rawBase),
     nofollow,
   };
 }

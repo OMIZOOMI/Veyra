@@ -1,5 +1,6 @@
 import type { ScanReport } from "@crossexam/contracts";
 import { type LiveCheck, liveChecks, pageLabel, plainFinding } from "../lib/live-checks";
+import { NavigationSuggestions } from "./navigation-suggestions";
 
 const groups = [
   { state: "failed", label: "Failed" },
@@ -59,7 +60,9 @@ export function LiveChecks({
   return (
     <div className="live-checks">
       <section aria-labelledby="live-attention">
-        <h2 id="live-attention">What needs attention</h2>
+        <h2 id="live-attention">
+          {report.navigationSuggestions === undefined ? "What needs attention" : "Problems"}
+        </h2>
         {report.findings.length ? (
           <ol className="live-check-list">
             {report.findings.map((finding, index) => {
@@ -117,6 +120,7 @@ export function LiveChecks({
           <p>No problems were flagged on the pages Veyra checked.</p>
         )}
       </section>
+      <NavigationSuggestions report={report} onEvidence={onEvidence} />
       <section aria-labelledby="live-check-results">
         <h2 id="live-check-results">Check results</h2>
         <p>

@@ -1,5 +1,47 @@
 # Current state
 
+## Veyra V1.1 — Website Quality Intelligence (2026-11-26)
+
+Implemented locally on `feature/veyra-v1-1-navigation`, based on deployed V1
+`c268782`. The approved roadmap is in `TASKS.md`. Render continues to serve V1;
+this feature is not deployed or pushed to the deployment branch.
+
+The existing deterministic HTML collector now reviews short link labels and
+exact declared same-origin destinations. Three review-only rules detect
+conflicting labels sharing a destination in one menu, absent same-page section
+IDs, and inconsistent labels across navigation areas. Repeated same-label
+CTAs and responsive menus, logo/Home aliases, distinct anchors, controls,
+query destinations and unsupported/opaque fragments are ignored. Repeated
+conflicts are consolidated instead of double-counted. This is not a browser
+interaction test; JavaScript may create a section later, and some differences
+are intentional. Coverage is bounded and reported when incomplete. No new
+requests, browser worker, AI, or changes to crawl/egress/origin/admission/storage
+limits were introduced.
+
+`navigationSuggestions` is an optional live-only collection of derived advice
+with references to observed document structure records. V1 problem counts,
+claims and verdicts, existing reports and demo data remain unchanged. Live
+Overview, Problems and How to fix show a separate Worth checking group with
+page, link labels, destination, plain-language next step and evidence link.
+The JSON download preserves the advice and observations. Repeat scans report
+earlier suggestions no longer observed only with matching complete reviews of
+the relevant pages; absent coverage is not treated as improvement.
+
+Validation: `pnpm test:scanner` 118/118, `pnpm test:security` 288/288, web
+unit tests 72/72, contract unit tests 256/256, changed-file Biome (18 files),
+workspace typecheck and `pnpm build` passed. The initial scanner integration
+run was blocked from opening its local test port; it passed on rerun with local
+socket permission. Homepage, live-report and product Playwright suites passed
+92/92 (23 per desktop/mobile Chromium/WebKit profile, no retries). A controlled
+before/after report built from the actual parser verified one existing problem
+and three suggestions, all three suggestions no longer observed after changes,
+evidence links and JSON export. Chrome 1440px and phone WebKit 390px visual
+checks confirmed readability and no horizontal overflow, console or network
+errors. No public target was scanned for V1.1 validation.
+
+**Next task:** owner review of V1.1, then explicit release approval before
+updating the Render deployment branch.
+
 ## Final V1 interface polish (2026-11-26)
 
 The mobile showcase reserves separate space for the five animated layers and

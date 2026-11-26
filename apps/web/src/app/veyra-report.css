@@ -768,3 +768,46 @@ body:has(.veyra-report) {
     justify-content: center;
   }
 }
+
+/* Review-only navigation suggestions use the existing report typography, not error colors. */
+.veyra-report .navigation-suggestions {
+  min-width: 0;
+  margin-block: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.veyra-report .live-checks > .navigation-suggestions {
+  margin-block: 0;
+}
+.veyra-report .navigation-suggestions h2 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  margin: 0 0 0.5rem;
+}
+.veyra-report .navigation-suggestion-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0;
+}
+.veyra-report .navigation-suggestion-list > li {
+  border-top: 1px solid var(--line);
+  padding: 1rem 0;
+  min-width: 0;
+}
+.veyra-report .navigation-suggestion-list h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.12rem;
+}
+.veyra-report .navigation-suggestion-list p {
+  margin: 0.25rem 0;
+}
+.veyra-report .navigation-suggestion-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+}
+.veyra-report .navigation-suggestion-evidence .text-link {
+  white-space: normal;
+  text-align: start;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}

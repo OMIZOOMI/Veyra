@@ -4,6 +4,7 @@ import type { ScanReport } from "@crossexam/contracts";
 import { ArrowUpRight } from "lucide-react";
 import { evidenceLabel, plainFinding } from "../lib/live-checks";
 import { verdictLabels } from "./finding-row";
+import { NavigationSuggestions } from "./navigation-suggestions";
 import { ProvenanceBadge } from "./ui";
 
 const outcomes: Record<string, string> = {
@@ -117,6 +118,7 @@ export function ReportSolutions({
           No corrections were proposed for this limited sample. Review the evidence and scope.
         </p>
       )}
+      {live && <NavigationSuggestions report={report} onEvidence={onEvidence} />}
       <p className="archive-note">
         {live
           ? "The suggestions are based on this scan. Their effects have not been tested yet."

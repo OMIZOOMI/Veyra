@@ -115,6 +115,24 @@ export const FindingSchema = z.object({
   verification: z.string().min(1),
 });
 
+/** Review-only advice derived from bounded observations, never a confirmed problem. */
+export const NavigationSuggestionSchema = z.object({
+  rule: z.enum(["NAV_DUPLICATE_DESTINATION", "MISSING_ANCHOR_TARGET", "NAV_INCONSISTENT_LABEL"]),
+  provenance: z.literal("DERIVED"),
+  destination: z.string().startsWith("/").max(500),
+  locations: z
+    .array(
+      z.object({
+        path: z.string().startsWith("/").max(2048),
+        labels: z.array(z.string().min(1).max(35)).min(1).max(40),
+        evidenceId: Id,
+      }),
+    )
+    .min(1)
+    .max(8),
+});
+export type NavigationSuggestion = z.infer<typeof NavigationSuggestionSchema>;
+
 export const PageSchema = z.object({
   id: Id,
   path: z.string().startsWith("/"),
@@ -178,6 +196,7 @@ export const ScanReportSchema = z
     experiments: z.array(ExperimentSchema),
     verdicts: z.array(VerdictSchema),
     findings: z.array(FindingSchema),
+    navigationSuggestions: z.array(NavigationSuggestionSchema).max(640).optional(),
     agentRuns: z.array(AgentRunSchema),
     tribunalRuns: z.array(TribunalRunSchema).max(1),
     investigation: z
@@ -246,6 +265,39 @@ export const ScanReportSchema = z
     for (const collection of collections) {
       if (new Set(collection.map((item) => item.id)).size !== collection.length)
         fail("Duplicate IDs in report collection.");
+    }
+    if (report.navigationSuggestions !== undefined) {
+      if (report.summary.source !== "live" || !report.investigation)
+        fail("Navigation suggestions require a live HTTP investigation.");
+      const keys = new Set<string>();
+      for (const suggestion of report.navigationSuggestions) {
+        const key = JSON.stringify([suggestion.rule, suggestion.destination]);
+        if (keys.has(key)) fail("Duplicate navigation suggestion.");
+        keys.add(key);
+        if (
+          new Set(suggestion.locations.map((location) => location.path)).size !==
+          suggestion.locations.length
+        )
+          fail("Duplicate navigation suggestion location.");
+        for (const location of suggestion.locations) {
+          const record = report.evidence.find((item) => item.id === location.evidenceId);
+          if (
+            record?.code !== "DOCUMENT_STRUCTURE" ||
+            record.provenance !== "OBSERVED" ||
+            typeof record.data?.navigationReviewComplete !== "boolean" ||
+            !Array.isArray(record.data.menuLinks) ||
+            !Array.isArray(record.data.missingAnchors) ||
+            !report.pages.some(
+              (page) =>
+                page.path === location.path &&
+                page.finalUrl === record.url &&
+                page.statusCode >= 200 &&
+                page.statusCode < 300,
+            )
+          )
+            fail("Navigation suggestion must refer to an observed page review.");
+        }
+      }
     }
     const evidenceIds = new Set(report.evidence.map((item) => item.id));
     const pageIds = new Set(report.pages.map((item) => item.id));

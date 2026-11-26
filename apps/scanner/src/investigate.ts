@@ -17,6 +17,11 @@ import {
   robotsAllows,
 } from "./documents";
 import { SCAN_LIMITS } from "./limits";
+import {
+  type NavigationReview,
+  navigationObservation,
+  navigationSuggestions,
+} from "./navigation-review";
 import { addEvidence, addFinding, documentFindings } from "./report";
 
 const headerNames = [
@@ -34,7 +39,8 @@ const limitations = [
   "Findings are deterministic rule matches from a single observation. No AI agents, challenges, or reproduction experiments ran.",
   "Navigation is limited to the final entry origin, without query strings or account/action paths. This is a sample, not a full-site audit.",
   "robots.txt uses conservative disallow prefixes for wildcard/CrossExam groups; Allow exceptions are not applied. Sitemap indexes are not followed.",
-  "Reference lists and text are capped; reference queries/fragments are removed. Raw HTML, cookies, credentials, and DNS addresses are not retained.",
+  "Reference lists and text are capped; reference queries/fragments are removed except short section IDs recorded by navigation review. Raw HTML, cookies, credentials, and DNS addresses are not retained.",
+  "Navigation suggestions compare short link labels and declared destinations from returned HTML only. Browser visibility, interaction and intent were not verified.",
 ];
 const denied = (): ScanOutcome => ({
   status: "rejected",
@@ -101,6 +107,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
   const pageUrls = new Map<string, string>();
   const pageLinks = new Map<string, string[]>();
   const titles = new Map<string, { path: string; evidenceId: string }[]>();
+  const reviewedNavigation: { path: string; evidenceId: string; review: NavigationReview }[] = [];
   let robotsRules: string[] = [];
   let canDiscover = false;
   let pageAttempts = 0;
@@ -289,7 +296,12 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
       capturedAt,
       title: `HTML structure · ${path}`,
       detail: `${document.structure.internalLinkCount} internal and ${document.structure.externalLinkCount} external link declarations; ${document.structure.images} images, ${document.structure.scripts} scripts, ${document.structure.stylesheets} stylesheets, ${document.structure.forms} forms. No resources fetched or forms submitted. Lists are capped at ${SCAN_LIMITS.maxReferences}.`,
-      data: document.structure,
+      data: {
+        ...document.structure,
+        ...(result.statusCode >= 200 && result.statusCode < 300
+          ? navigationObservation(document.navigationReview)
+          : {}),
+      },
     });
     const resourceId = addEvidence(report, {
       code: "RESOURCE_REFERENCES",
@@ -308,6 +320,9 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
     });
     if (result.statusCode >= 200 && result.statusCode < 300) {
       documentFindings(report, document, path, metadataId, structureId, resourceId);
+      reviewedNavigation.push({ path, evidenceId: structureId, review: document.navigationReview });
+      if (!document.navigationReview.complete)
+        note(`${path}: navigation review was limited; some links were not checked.`);
       if (result.body.length > SCAN_LIMITS.largeHtmlBytes)
         addFinding(report, {
           title: "HTML body exceeds 512 KiB",
@@ -492,6 +507,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
           "Consider descriptive page-specific titles where the pages serve different purposes.",
         verification: "Compare title elements from the same set of pages after any change.",
       });
+  report.navigationSuggestions = navigationSuggestions(reviewedNavigation);
   const order = { high: 0, medium: 1, low: 2, info: 3 };
   report.findings.sort((a, b) => order[a.severity] - order[b.severity]);
   report.summary.durationMs = Math.round(performance.now() - started);

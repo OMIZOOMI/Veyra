@@ -108,6 +108,55 @@ describe("real collector through deterministic DNS/transport fixtures", () => {
     expect(requestedPaths()).toEqual(["/", "/robots.txt", "/sitemap.xml", "/about", "/broken"]);
     expect(report.investigation?.requestCount).toBe(5);
   });
+  it("reports navigation suggestions separately with observed evidence and no extra requests", async () => {
+    site["/"] = {
+      body: healthy.replace(
+        "</body>",
+        '<nav><a href="#showcase">Product</a><a href="#showcase">Demo</a><a href="/about">About</a></nav><section id="showcase"></section><a href="#pricing">Pricing</a></body>',
+      ),
+    };
+    site["/about"] = {
+      body: healthy
+        .replace("<title>Healthy</title>", "<title>About</title>")
+        .replace("</body>", '<footer><a href="/about">Our story</a></footer></body>'),
+    };
+    const report = await run();
+    expect(report.navigationSuggestions?.map((suggestion) => suggestion.rule)).toEqual([
+      "NAV_DUPLICATE_DESTINATION",
+      "MISSING_ANCHOR_TARGET",
+      "NAV_INCONSISTENT_LABEL",
+    ]);
+    expect(report.findings).toEqual([]);
+    expect(report.summary.findingCount).toBe(0);
+    for (const suggestion of report.navigationSuggestions ?? []) {
+      for (const { path, evidenceId } of suggestion.locations) {
+        expect(report.evidence.find((item) => item.id === evidenceId)).toMatchObject({
+          code: "DOCUMENT_STRUCTURE",
+          provenance: "OBSERVED",
+          url: `https://example.com${path}`,
+          data: { navigationReviewComplete: true },
+        });
+      }
+    }
+    expect(requestedPaths()).toEqual(["/", "/robots.txt", "/sitemap.xml", "/about"]);
+    const home = report.evidence.find(
+      (item) => item.code === "DOCUMENT_STRUCTURE" && item.url === "https://example.com/",
+    );
+    expect(home?.data?.menuLinks).toEqual([
+      "menu 1: Product → /#showcase",
+      "menu 1: Demo → /#showcase",
+      "menu 1: About → /about",
+    ]);
+    expect(home?.data?.missingAnchors).toEqual(["Pricing → /#pricing"]);
+    const old = structuredClone(report);
+    delete old.navigationSuggestions;
+    expect(ScanReportSchema.safeParse(old).success).toBe(true);
+    const invalid = structuredClone(report);
+    const location = invalid.navigationSuggestions?.[0]?.locations[0];
+    if (!location) throw new Error("Missing suggestion");
+    location.evidenceId = "E-unknown";
+    expect(ScanReportSchema.safeParse(invalid).success).toBe(false);
+  });
   it("never requests declared resources, forms, downloads, external links or actions", async () => {
     site["/"] = {
       body:

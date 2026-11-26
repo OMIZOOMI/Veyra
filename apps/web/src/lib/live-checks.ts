@@ -1,4 +1,10 @@
-import type { Evidence, Finding, Page, ScanReport } from "@crossexam/contracts";
+import type {
+  Evidence,
+  Finding,
+  NavigationSuggestion,
+  Page,
+  ScanReport,
+} from "@crossexam/contracts";
 
 type CheckState = "failed" | "passed" | "unchecked";
 type Observation = { question: string; result: string; state?: CheckState };
@@ -74,7 +80,7 @@ function describe(evidence: Evidence): Observation | undefined {
         question: "What links did Veyra find on the page?",
         result:
           typeof data.internalLinkCount === "number"
-            ? `Veyra found ${data.internalLinkCount} ${data.internalLinkCount === 1 ? "link" : "links"} to pages on this site. It also checked the page’s structure and image descriptions.`
+            ? `Veyra found ${data.internalLinkCount} ${data.internalLinkCount === 1 ? "link" : "links"} to pages on this site. It also checked the page’s structure and image descriptions.${typeof data.navigationReviewComplete === "boolean" ? " Short menu labels and section links were also reviewed." : ""}`
             : "Veyra recorded the page’s structure.",
       };
     case "RESOURCE_REFERENCES":
@@ -297,10 +303,106 @@ export function plainFinding(report: ScanReport, finding: Finding) {
   return { title: finding.title, result: finding.description, next: finding.recommendation };
 }
 
+export function navigationDestinationLabel(destination: string) {
+  if (destination.startsWith("/#")) return `Homepage · ${destination.slice(1)}`;
+  return pageLabel(destination);
+}
+
+export function plainNavigationSuggestion(suggestion: NavigationSuggestion) {
+  if (suggestion.rule === "NAV_DUPLICATE_DESTINATION")
+    return {
+      title: "Different menu links lead to the same place",
+      result:
+        "Veyra found differently named links in the same menu with the same address. Visitors may expect different destinations.",
+      next: "Check whether these links should lead somewhere different or use a single clear label.",
+    };
+  if (suggestion.rule === "MISSING_ANCHOR_TARGET")
+    return {
+      title: "A section link has no matching section in the page source",
+      result:
+        "Veyra could not find the matching section in the page source. The website may create it when it opens in a browser.",
+      next: "Open the page and try the link. If it does not reach the intended section, check the section address.",
+    };
+  return {
+    title: "The same page has different navigation labels",
+    result:
+      "Veyra found different names for the same page in different navigation areas. This may make the page harder to recognize.",
+    next: "Consider a consistent label if these links have the same purpose.",
+  };
+}
+
+function suggestionKey(suggestion: NavigationSuggestion) {
+  // A conflicting menu can become a cross-menu label difference (or vice versa).
+  // The underlying label recommendation has not disappeared.
+  const family = suggestion.rule === "MISSING_ANCHOR_TARGET" ? suggestion.rule : "NAV_LABELS";
+  return JSON.stringify([family, suggestion.destination]);
+}
+
+function navigationWasReviewed(report: ScanReport, url: string) {
+  return report.evidence.some(
+    (item) =>
+      observed(item) &&
+      item.code === "DOCUMENT_STRUCTURE" &&
+      item.url === url &&
+      item.data?.navigationReviewComplete === true,
+  );
+}
+
+function sameReviewCoverage(
+  source: ScanReport,
+  target: ScanReport,
+  suggestion: NavigationSuggestion,
+) {
+  return suggestion.locations.every((location) => {
+    const evidence = source.evidence.find((item) => item.id === location.evidenceId);
+    return (
+      evidence !== undefined &&
+      navigationWasReviewed(source, evidence.url) &&
+      navigationWasReviewed(target, evidence.url)
+    );
+  });
+}
+
+function compareSuggestions(prior: ScanReport, report: ScanReport) {
+  const before = prior.navigationSuggestions;
+  const after = report.navigationSuggestions;
+  if (before === undefined && after === undefined) return undefined;
+  const previousKeys = new Set(before?.map(suggestionKey));
+  const currentKeys = new Set(after?.map(suggestionKey));
+  const absent = (before ?? []).filter((item) => !currentKeys.has(suggestionKey(item)));
+  const noLongerObserved = absent.filter(
+    (item) => after !== undefined && sameReviewCoverage(prior, report, item),
+  ).length;
+  const newlyObserved = (after ?? []).filter(
+    (item) =>
+      !previousKeys.has(suggestionKey(item)) &&
+      before !== undefined &&
+      sameReviewCoverage(report, prior, item),
+  ).length;
+  const summary = [
+    noLongerObserved
+      ? `${noLongerObserved} earlier ${noLongerObserved === 1 ? "suggestion" : "suggestions"} no longer observed`
+      : "",
+    newlyObserved
+      ? `${newlyObserved} new ${newlyObserved === 1 ? "suggestion" : "suggestions"}`
+      : "",
+    after?.length
+      ? `${after.length} ${after.length === 1 ? "suggestion" : "suggestions"} worth checking now`
+      : "",
+    after?.length === 0 &&
+    report.evidence.some((item) => observed(item) && item.data?.navigationReviewComplete === true)
+      ? "No suggestions flagged on the pages reviewed"
+      : "",
+    absent.length > noLongerObserved ? "Some earlier suggestions could not be checked again." : "",
+  ].filter(Boolean);
+  return summary.length ? summary.join(" · ") : undefined;
+}
+
 export type ScanComparison = {
   previousId: string;
   headline: string;
   details: string[];
+  suggestions?: string;
 };
 
 export function pageLimitNotice(report: ScanReport) {
@@ -449,5 +551,11 @@ export function compareScans(prior: ScanReport, report: ScanReport): ScanCompari
     .filter(Boolean)
     .join(" · ");
   if (unverified) details.unshift("Some earlier problems couldn’t be verified in this scan.");
-  return { previousId: prior.summary.id, headline, details: details.slice(0, 3) };
+  const suggestions = compareSuggestions(prior, report);
+  return {
+    previousId: prior.summary.id,
+    headline,
+    details: details.slice(0, 3),
+    ...(suggestions ? { suggestions } : {}),
+  };
 }

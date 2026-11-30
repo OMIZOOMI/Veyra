@@ -1,5 +1,6 @@
-import { DeterministicScanRunner } from "@crossexam/scanner";
+import { DeterministicScanRunner, LocalScanRunner } from "@crossexam/scanner";
 import { SCAN_LIMITS } from "@crossexam/scanner/limits";
+import { localRuntime } from "./local-runtime";
 import { saveReport } from "./report-store";
 
 const stateKey = Symbol.for("crossexam.scan-admission");
@@ -66,6 +67,9 @@ export async function handleScan(request: Request): Promise<Response> {
   const publicOrigin = process.env.VEYRA_PUBLIC_ORIGIN;
   if (!sameOrigin(request, publicOrigin))
     return reply({ message: "This request is not allowed." }, 403);
+  const local = localRuntime();
+  if (local && request.headers.get("origin") !== local.origin)
+    return reply({ message: "This request is not allowed." }, 403);
   const invalidBody = (message: string, localStatus = 400) =>
     reply({ message }, publicOrigin === undefined ? localStatus : 403);
   if (request.headers.get("content-type")?.split(";")[0]?.trim() !== "application/json")
@@ -108,6 +112,8 @@ export async function handleScan(request: Request): Promise<Response> {
     Object.keys(body).some((key) => key !== "targetUrl")
   )
     return invalidBody("Enter a valid website URL.");
+  if (local && body.targetUrl !== local.targetUrl)
+    return invalidBody("Scan the site selected when you started Veyra Local.");
   const now = Date.now();
   admission.starts = admission.starts.filter((start) => now - start < 60000);
   if (admission.active)
@@ -128,7 +134,8 @@ export async function handleScan(request: Request): Promise<Response> {
   admission.active = true;
   admission.starts.push(now);
   try {
-    const outcome = await new DeterministicScanRunner().run(
+    const runner = local ? new LocalScanRunner(local.targetUrl) : new DeterministicScanRunner();
+    const outcome = await runner.run(
       {
         targetUrl: body.targetUrl,
         maxPages: SCAN_LIMITS.maxPages,

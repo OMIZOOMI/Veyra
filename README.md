@@ -11,7 +11,7 @@
 Veyra helps website owners and developers understand what needs attention, why it matters, and what to do next.
 
 - **Problems** — Find broken links, missing pages, and observed redirect failures.
-- **Worth checking** *(V1.1 preview)* — Spot redundant navigation, missing section targets, and inconsistent link labels without treating intentional repetition as a bug.
+- **Worth checking** — Review navigation suggestions, duplicate page titles, missing share-preview fields, and indexing restrictions.
 - **Evidence traceability** — Follow each finding back to the recorded page and supporting check.
 - **Repeat scans** — See whether an observed problem has been fixed after making changes.
 
@@ -19,12 +19,12 @@ Veyra helps website owners and developers understand what needs attention, why i
 
 ![Veyra report showing a broken link, separate navigation suggestions and check results](docs/assets/veyra-report.png)
 
-*The report explains what happened, which page to edit, and what to do next. Screenshot: locally verified V1.1 with controlled example data. The public demo currently runs V1.*
+*The report explains what happened, which page to edit, and what to do next. The screenshot uses controlled example data.*
 
 ## How to use it
 
 1. Paste a public website address — no `https://` needed.
-2. Review the **Problems** in plain English. V1.1 also separates suggestions under **Worth checking**.
+2. Review **Problems** and **Worth checking** in plain English.
 3. Make a change, then select **Scan again** to compare the results.
 
 ## Under the surface
@@ -43,6 +43,19 @@ pnpm dev
 ```
 
 Open [localhost:3000](http://localhost:3000).
+
+## Veyra Local
+
+Scan a development site before it goes live. Start the local workspace with its
+address, then open the printed link to scan, review, and compare fixes on your machine.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+pnpm veyra:local --target http://localhost:3000/
+```
+
+[Local setup and GitHub archive guide](docs/veyra-local.md)
 
 ## Engineering highlights
 

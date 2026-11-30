@@ -96,6 +96,21 @@ const publicHost = "veyra.onrender.com";
 const publicRequest = (headers: Record<string, string> = {}, body?: unknown) =>
   request(body, { host: publicHost, origin: publicOrigin, ...headers });
 
+it.each([
+  "http://localhost:3000/",
+  "http://127.0.0.1/",
+  "http://[::1]/",
+  "http://192.168.1.2/",
+  "http://169.254.169.254/",
+  "http://metadata.google.internal/",
+])("denies %s on the configured public origin without a network request", async (targetUrl) => {
+  vi.stubEnv("VEYRA_PUBLIC_ORIGIN", publicOrigin);
+  vi.stubEnv("VEYRA_LOCAL_TARGET", targetUrl);
+  expect((await handleScan(publicRequest({}, { targetUrl }))).status).toBe(400);
+  expect(safeRequest).not.toHaveBeenCalled();
+  expect(saveReport).not.toHaveBeenCalled();
+});
+
 it.each<Record<string, string>>([
   {},
   { "x-forwarded-host": publicHost },

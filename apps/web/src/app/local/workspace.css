@@ -1,0 +1,21 @@
+.veyra-report.local-workspace {
+  display: grid;
+  gap: clamp(2rem, 6vw, 5rem);
+  width: min(100% - 2.5rem, 52rem);
+  margin-inline: auto;
+  padding-block: clamp(2rem, 7vw, 6rem);
+}
+
+.local-workspace header,
+.local-workspace section {
+  min-width: 0;
+}
+
+.local-workspace .scan-form-wrap {
+  margin-block-start: 1.5rem;
+}
+
+.local-workspace input {
+  min-width: 0;
+  width: 100%;
+}

@@ -38,9 +38,11 @@ type Section = (typeof sections)[number]["id"] | (typeof investigationViews)[num
 export function ReportView({
   report,
   comparison,
+  localTarget,
 }: {
   report: ScanReport;
   comparison?: ScanComparison;
+  localTarget?: string;
 }) {
   const live = report.summary.source === "live";
   const detailsViews = live
@@ -122,22 +124,24 @@ export function ReportView({
   return (
     <div className={`report-document report-stage18 veyra-report${live ? " report-live" : ""}`}>
       <header className="report-masthead report-stage18-masthead">
-        <Link className="brand-lockup" href="/" aria-label="Veyra home">
+        <Link className="brand-lockup" href={localTarget ? "/local" : "/"} aria-label="Veyra home">
           <VeyraWordmark />
         </Link>
         <div className="report-breadcrumb">
-          <Link href="/">{live ? "Home" : "Workspace"}</Link>
+          <Link href={localTarget ? "/local" : "/"}>
+            {localTarget ? "Veyra Local" : live ? "Home" : "Workspace"}
+          </Link>
           <ChevronRight size={13} />
           <span>{live ? "Your report" : "Investigation 001"}</span>
         </div>
-        <Link className="text-link" href="/#scan">
+        <Link className="text-link" href={localTarget ? "/local#scan" : "/#scan"}>
           New scan <Plus size={15} />
         </Link>
       </header>
       <main id="main" className="report-paper">
         <div className={`fixture-notice ${live ? "live-notice" : ""} report-boundary-strip`}>
           <FlaskConical size={15} />
-          <strong>{live ? "LIVE REPORT" : "DEMO REPORT"}</strong>
+          <strong>{localTarget ? "LOCAL REPORT" : live ? "LIVE REPORT" : "DEMO REPORT"}</strong>
           <span>
             {live
               ? "Checks based on the pages your website sent back."
@@ -178,6 +182,7 @@ export function ReportView({
           <div className="report-actions">
             {live && (
               <ScanForm
+                localTarget={localTarget}
                 repeat={{ targetUrl: report.summary.targetUrl, reportId: report.summary.id }}
               />
             )}

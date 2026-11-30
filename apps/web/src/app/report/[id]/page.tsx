@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { ReportView } from "../../../components/report-view";
 import { compareScans } from "../../../lib/live-checks";
+import { localRuntime } from "../../../lib/local-runtime";
 import { readReport } from "../../../lib/report-store";
 
 export const runtime = "nodejs";
@@ -33,6 +34,7 @@ export default async function LiveReportPage({ params, searchParams }: Props) {
       key={id}
       report={report}
       comparison={prior ? compareScans(prior, report) : undefined}
+      localTarget={localRuntime()?.targetUrl}
     />
   );
 }

@@ -8,7 +8,13 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 const bareDomain =
   /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?=[/?#]|$)/i;
 
-export function ScanForm({ repeat }: { repeat?: { targetUrl: string; reportId: string } } = {}) {
+export function ScanForm({
+  repeat,
+  localTarget,
+}: {
+  repeat?: { targetUrl: string; reportId: string };
+  localTarget?: string;
+} = {}) {
   const [url, setUrl] = useState(repeat?.targetUrl ?? "");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -20,18 +26,20 @@ export function ScanForm({ repeat }: { repeat?: { targetUrl: string; reportId: s
     event.preventDefault();
     if (controller.current) return;
     const trimmed = (repeat?.targetUrl ?? url).trim();
-    const targetUrl = bareDomain.test(trimmed) ? `https://${trimmed}` : trimmed;
-    const decision = validateTargetUrl(targetUrl);
-    if (!decision.ok || URL.parse(decision.url)?.search) {
-      setInvalid(true);
-      setFeedback(
-        decision.ok
-          ? "Remove the question mark and everything after it, then try again."
-          : ["INVALID_INPUT", "MALFORMED_URL", "INVALID_HOSTNAME"].includes(decision.reason)
-            ? "Check the address and try again. For example, example.com."
-            : "This destination cannot be scanned.",
-      );
-      return;
+    const targetUrl = localTarget ?? (bareDomain.test(trimmed) ? `https://${trimmed}` : trimmed);
+    if (!localTarget) {
+      const decision = validateTargetUrl(targetUrl);
+      if (!decision.ok || URL.parse(decision.url)?.search) {
+        setInvalid(true);
+        setFeedback(
+          decision.ok
+            ? "Remove the question mark and everything after it, then try again."
+            : ["INVALID_INPUT", "MALFORMED_URL", "INVALID_HOSTNAME"].includes(decision.reason)
+              ? "Check the address and try again. For example, example.com."
+              : "This destination cannot be scanned.",
+        );
+        return;
+      }
     }
     setInvalid(false);
     setPending(true);
@@ -96,7 +104,8 @@ export function ScanForm({ repeat }: { repeat?: { targetUrl: string; reportId: s
           id="target-url"
           name="url"
           type="url"
-          value={url}
+          value={localTarget ?? url}
+          readOnly={localTarget !== undefined}
           disabled={pending}
           onChange={(event) => {
             setUrl(event.target.value);
@@ -131,7 +140,9 @@ export function ScanForm({ repeat }: { repeat?: { targetUrl: string; reportId: s
       ) : (
         <p id="scan-note" className="form-note">
           <span className="tiny-dot" />
-          Checks up to 8 pages. Browser and AI analysis are unavailable.
+          {localTarget
+            ? "Checks up to 8 pages. Reports are saved on this machine."
+            : "Checks up to 8 pages. Browser and AI analysis are unavailable."}
         </p>
       )}
     </div>

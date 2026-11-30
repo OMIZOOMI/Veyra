@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { createServer, type RequestListener } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -48,11 +48,11 @@ test("Veyra Local reports, rescans and retains history across restarts", async (
     response.setHeader("X-Content-Type-Options", "nosniff");
     if (url === "/")
       response.end(
-        '<html lang="en"><title>Shop</title><meta name="description" content="Shop sample"><meta property="og:image" content="/cover.png"><h1>Shop</h1><a href="/pricing">Pricing</a></html>',
+        '<html lang="en"><title>Shop</title><meta name="description" content="Shop sample"><meta name="viewport" content="width=device-width"><meta property="og:image" content="/cover.png"><h1>Shop</h1><a href="/pricing">Pricing</a></html>',
       );
     else if (url === "/pricing" && repaired)
       response.end(
-        '<html lang="en"><title>Pricing</title><meta name="description" content="Pricing sample"><meta property="og:image" content="/cover.png"><h1>Pricing</h1></html>',
+        '<html lang="en"><title>Pricing</title><meta name="description" content="Pricing sample"><meta name="viewport" content="width=device-width"><meta property="og:image" content="/cover.png"><h1>Pricing</h1></html>',
       );
     else response.writeHead(404).end();
   });
@@ -123,9 +123,14 @@ test("Veyra Local reports, rescans and retains history across restarts", async (
     await page.getByRole("button", { name: "Scan again", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Since your last scan" })).toBeVisible();
     const second = new URL(page.url());
-    expect(second.searchParams.get("previous")).toBe(first.split("/").at(-1));
-    await expect(page.getByText("1 problem fixed", { exact: true })).toBeVisible();
+    const firstId = first.split("/").at(-1);
+    expect(second.searchParams.get("previous")).toBe(firstId);
+    const comparison = page.getByRole("region", { name: "Since your last scan" });
+    await expect(comparison.getByText("1 problem fixed · No problems flagged now")).toBeVisible();
+    await expect(comparison.getByText("/pricing now responds successfully.")).toBeVisible();
     expect((await readdir(store)).filter((name) => name.endsWith(".json"))).toHaveLength(2);
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    await utimes(path.join(store, `${firstId}.json`), twoDaysAgo, twoDaysAgo);
     await stop(child);
     await launch();
     await page.goto(`${reserved.origin}/local`);

@@ -1,11 +1,27 @@
 import { type ScanInput, ScanInputSchema } from "@crossexam/contracts";
 import type { ScanOutcome, ScanRunner } from "@crossexam/engine";
+import { parseLoopbackUrl } from "@crossexam/engine/local-url";
 import { validateTargetUrl } from "@crossexam/engine/url-policy";
+import { navigationalUrl } from "./crawl-policy";
 import { investigate } from "./investigate";
 
 export class DeterministicScanRunner implements ScanRunner {
   run(input: ScanInput, signal?: AbortSignal): Promise<ScanOutcome> {
     return investigate(input, signal);
+  }
+}
+
+export class LocalScanRunner implements ScanRunner {
+  readonly targetUrl: string;
+
+  constructor(selectedUrl: string) {
+    const target = navigationalUrl(selectedUrl, undefined, parseLoopbackUrl);
+    if (!target) throw new Error("Select a loopback HTTP page without a query string.");
+    this.targetUrl = target;
+  }
+
+  run(input: ScanInput, signal?: AbortSignal): Promise<ScanOutcome> {
+    return investigate(input, signal, this.targetUrl);
   }
 }
 

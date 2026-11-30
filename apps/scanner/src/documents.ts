@@ -1,5 +1,5 @@
 import { load } from "cheerio/slim";
-import { discoveredUrl, referenceUrl } from "./crawl-policy";
+import { discoveredUrl, navigationalUrl, referenceUrl } from "./crawl-policy";
 import { SCAN_LIMITS } from "./limits";
 import { inspectNavigation } from "./navigation-review";
 import { inspectPrelaunch } from "./prelaunch-review";
@@ -16,7 +16,12 @@ export function decode(body: Uint8Array, contentType: string): string {
   return new TextDecoder(charset).decode(body);
 }
 
-export function inspectHtml(body: Uint8Array, contentType: string, finalUrl: string) {
+export function inspectHtml(
+  body: Uint8Array,
+  contentType: string,
+  finalUrl: string,
+  navigate = navigationalUrl,
+) {
   const $ = load(decode(body, contentType));
   const elements = $("*").length;
   if (elements > SCAN_LIMITS.maxDomElements) throw new Error("Document complexity limit");
@@ -57,7 +62,7 @@ export function inspectHtml(body: Uint8Array, contentType: string, finalUrl: str
       $(node).attr("rel")?.toLowerCase().split(/\s+/).includes("nofollow")
     )
       return;
-    const candidate = discoveredUrl(raw, base, origin);
+    const candidate = discoveredUrl(raw, base, origin, navigate);
     if (
       candidate &&
       navigation.length < SCAN_LIMITS.maxCandidates &&
@@ -198,7 +203,7 @@ export function robotsAllows(path: string, rules: string[]): boolean {
   });
 }
 
-export function inspectSitemap(text: string, base: string) {
+export function inspectSitemap(text: string, base: string, navigate = navigationalUrl) {
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error("XML declarations are unsupported");
   const $ = load(text, { xmlMode: true });
   if ($("sitemapindex").length) return { kind: "index", urls: [] as string[], truncated: false };
@@ -206,7 +211,7 @@ export function inspectSitemap(text: string, base: string) {
   const locations = $("urlset > url > loc");
   const urls: string[] = [];
   locations.slice(0, SCAN_LIMITS.maxSitemapUrls).each((_i, node) => {
-    const candidate = discoveredUrl($(node).text().trim(), base, new URL(base).origin);
+    const candidate = discoveredUrl($(node).text().trim(), base, new URL(base).origin, navigate);
     if (candidate && !urls.includes(candidate)) urls.push(candidate);
   });
   return { kind: "urlset", urls, truncated: locations.length > SCAN_LIMITS.maxSitemapUrls };

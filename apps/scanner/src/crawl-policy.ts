@@ -43,8 +43,14 @@ const actions = new Set([
 const documentExtensions = new Set(["html", "htm", "xhtml", "php", "asp", "aspx"]);
 
 /** Secondary read-only crawl guard, not destination authorization or proof a GET is harmless. */
-export function navigationalUrl(input: string, origin?: string): string | null {
-  const target = validateTargetUrl(input);
+type NavigationPolicy = (input: string, origin?: string) => string | null;
+
+export function navigationalUrl(
+  input: string,
+  origin?: string,
+  validate: (input: string) => { ok: true; url: string } | { ok: false } = validateTargetUrl,
+): string | null {
+  const target = validate(input);
   if (!target.ok) return null;
   const url = new URL(target.url);
   if (url.search || (origin && url.origin !== origin)) return null;
@@ -86,6 +92,7 @@ export function discoveredUrl(
   value: string | undefined,
   base: string,
   origin: string,
+  navigate: NavigationPolicy = navigationalUrl,
 ): string | null {
   if (!value || value.startsWith("#") || value.length > 2048 || hasForbiddenUrlCharacters(value))
     return null;
@@ -95,7 +102,7 @@ export function discoveredUrl(
       : value.startsWith("//")
         ? `${new URL(base).protocol}${value}`
         : new URL(value, base).href;
-    return navigationalUrl(next, origin);
+    return navigate(next, origin);
   } catch {
     return null;
   }

@@ -6,6 +6,8 @@ import {
   ScanReportSchema,
 } from "@crossexam/contracts";
 import type { ScanOutcome } from "@crossexam/engine";
+import { createLoopbackRequest } from "@crossexam/engine/local-request";
+import { parseLoopbackUrl } from "@crossexam/engine/local-url";
 import { type RequestResult, safeRequest } from "@crossexam/engine/security";
 import { navigationalUrl } from "./crawl-policy";
 import {
@@ -48,20 +50,33 @@ const denied = (): ScanOutcome => ({
   code: "TARGET_NOT_ALLOWED",
   message: "This destination cannot be scanned.",
 });
-const failed = (cancelled = false): ScanOutcome => ({
+const failed = (cancelled = false, local = false): ScanOutcome => ({
   status: "failed",
   code: cancelled ? "CANCELLED" : "SCAN_FAILED",
   message: cancelled
     ? "Investigation cancelled."
-    : "This website could not be investigated. Try another public HTML page.",
+    : local
+      ? "The local site could not be reached. Check that your development server is running."
+      : "This website could not be investigated. Try another public HTML page.",
 });
 
-/** Production networking is fixed here: every document, metadata request and redirect uses safeRequest. */
-export async function investigate(input: ScanInput, signal?: AbortSignal): Promise<ScanOutcome> {
+/** Sharing the collector does not share destination authority between its two entry points. */
+export async function investigate(
+  input: ScanInput,
+  signal?: AbortSignal,
+  localTarget?: string,
+): Promise<ScanOutcome> {
+  const navigate =
+    localTarget === undefined
+      ? navigationalUrl
+      : (url: string, origin?: string) => navigationalUrl(url, origin, parseLoopbackUrl);
   const parsed = ScanInputSchema.safeParse(input);
-  const target = typeof input?.targetUrl === "string" ? navigationalUrl(input.targetUrl) : null;
-  if (!parsed.success || !target) return denied();
+  const target = typeof input?.targetUrl === "string" ? navigate(input.targetUrl) : null;
+  if (!parsed.success || !target || (localTarget !== undefined && target !== localTarget))
+    return denied();
   if (signal?.aborted) return failed(true);
+  const requestTarget =
+    localTarget === undefined ? safeRequest : createLoopbackRequest(localTarget);
   const maxPages = Math.min(parsed.data.maxPages, SCAN_LIMITS.maxPages);
   const timeoutMs = Math.min(parsed.data.timeoutMs, SCAN_LIMITS.scanTimeoutMs);
   const deadline = new AbortController();
@@ -116,7 +131,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
     if (!info.notes.includes(value)) info.notes.push(value);
   };
   const allowed = (url: string) =>
-    !!navigationalUrl(url, info.finalOrigin) && robotsAllows(new URL(url).pathname, robotsRules);
+    !!navigate(url, info.finalOrigin) && robotsAllows(new URL(url).pathname, robotsRules);
   const enqueue = (url: string, depth: number) => {
     if (depth > SCAN_LIMITS.maxDepth || seen.has(url) || queue.some((item) => item.url === url))
       return;
@@ -132,7 +147,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
     if (info.requestCount >= SCAN_LIMITS.maxRequests) throw new Error("Request budget");
     info.requestCount++;
     const start = performance.now();
-    const result = await safeRequest(url, {
+    const result = await requestTarget(url, {
       method: "GET",
       signal: combined,
       timeoutMs: SCAN_LIMITS.requestTimeoutMs,
@@ -142,7 +157,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
       ),
       maxRedirects: SCAN_LIMITS.maxRedirects,
       allowRedirect: initial
-        ? (next) => !!navigationalUrl(next)
+        ? (next) => !!navigate(next)
         : metadata
           ? (next) =>
               new URL(next).origin === info.finalOrigin &&
@@ -275,7 +290,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
     }
     let document: ReturnType<typeof inspectHtml>;
     try {
-      document = inspectHtml(result.body, contentType, finalUrl);
+      document = inspectHtml(result.body, contentType, finalUrl, navigate);
     } catch {
       failureEvidence(finalUrl, "HTML could not be parsed within the document limits.");
       return;
@@ -359,7 +374,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
         entry.result.reason,
       )
         ? denied()
-        : failed(signal?.aborted);
+        : failed(signal?.aborted, localTarget !== undefined);
     info.finalOrigin = new URL(entry.result.url).origin;
     seen.add(target);
     pageAttempts++;
@@ -405,7 +420,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
             } else {
               if (!/(?:application|text)\/(?:xml|[^;]+\+xml)(?:;|$)/i.test(contentType))
                 throw new Error("Unsupported sitemap type");
-              const sitemap = inspectSitemap(text, url);
+              const sitemap = inspectSitemap(text, url, navigate);
               data = {
                 ...data,
                 kind: sitemap.kind,
@@ -487,7 +502,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
       report.summary.status = "partial";
     }
   } catch {
-    if (!report.pages.length) return failed(signal?.aborted);
+    if (!report.pages.length) return failed(signal?.aborted, localTarget !== undefined);
     report.summary.status = "partial";
     note("Investigation stopped before all planned documents were collected.");
   } finally {

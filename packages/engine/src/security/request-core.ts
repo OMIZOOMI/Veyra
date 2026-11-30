@@ -1,24 +1,53 @@
 import { validateAnswers } from "./dns";
 import {
+  type DnsAnswer,
   EgressError,
   type HopRecord,
+  type HopResponse,
   type PinnedTransport,
+  type RequestHopOptions,
   type RequestOptions,
   type RequestResult,
+  type RequestTarget,
   type ResolveHost,
   redirectStatuses,
 } from "./types";
-import { hasForbiddenUrlCharacters, validateTargetUrl } from "./url-policy";
+import { hasForbiddenUrlCharacters, type TargetDecision, validateTargetUrl } from "./url-policy";
 
 function within(value: number, ceiling: number, floor = 1): boolean {
   return Number.isSafeInteger(value) && value >= floor && value <= ceiling;
 }
 
 /** Internal test seam. Production callers receive safeRequest, with fixed DNS and transport. */
-export async function executeRequest(
+export function executeRequest(
   input: unknown,
   options: RequestOptions,
   dependencies: { resolve: ResolveHost; transport: PinnedTransport },
+): Promise<RequestResult> {
+  return executeBoundedRequest(input, options, validateTargetUrl, async (target, hopOptions) => {
+    let answers: Awaited<ReturnType<ResolveHost>>;
+    try {
+      answers = await dependencies.resolve(target.hostname, hopOptions.signal);
+    } catch (error) {
+      if (error instanceof EgressError) throw error;
+      throw new EgressError("DNS_RESOLUTION_FAILED", "dns");
+    }
+    hopOptions.signal.throwIfAborted();
+    const pin = validateAnswers(answers)[0];
+    if (!pin) throw new EgressError("DNS_RESOLUTION_FAILED", "dns");
+    return { pin, response: await dependencies.transport(target, pin, hopOptions) };
+  });
+}
+
+/** Shared bounds and redirect sequencing; each gate supplies a closed destination policy. */
+export async function executeBoundedRequest<Target extends RequestTarget>(
+  input: unknown,
+  options: RequestOptions,
+  validate: (input: unknown) => Target | Extract<TargetDecision, { ok: false }>,
+  requestHop: (
+    target: Target,
+    options: RequestHopOptions,
+  ) => Promise<{ pin: DnsAnswer; response: HopResponse }>,
 ): Promise<RequestResult> {
   const history: HopRecord[] = [];
   const deniedOptions: RequestResult = {
@@ -61,7 +90,7 @@ export async function executeRequest(
     (signal !== undefined && !(signal instanceof AbortSignal))
   )
     return deniedOptions;
-  let target = validateTargetUrl(input);
+  let target = validate(input);
   if (!target.ok) return { ...target, hop: 0, history };
   const controller = new AbortController();
   const deadline = setTimeout(
@@ -76,18 +105,7 @@ export async function executeRequest(
       combined.throwIfAborted();
       if (visited.has(target.url)) throw new EgressError("REDIRECT_LOOP", "redirect");
       visited.add(target.url);
-      let answers: Awaited<ReturnType<ResolveHost>>;
-      try {
-        answers = await dependencies.resolve(target.hostname, combined);
-      } catch (error) {
-        if (error instanceof EgressError) throw error;
-        throw new EgressError("DNS_RESOLUTION_FAILED", "dns");
-      }
-      combined.throwIfAborted();
-      const addresses = validateAnswers(answers);
-      const pin = addresses[0];
-      if (!pin) throw new EgressError("DNS_RESOLUTION_FAILED", "dns");
-      const response = await dependencies.transport(target, pin, {
+      const { pin, response } = await requestHop(target, {
         method,
         signal: combined,
         maxBodyBytes,
@@ -119,7 +137,7 @@ export async function executeRequest(
         throw new EgressError("INVALID_REDIRECT", "redirect");
       }
       const previousProtocol = target.protocol;
-      target = validateTargetUrl(next);
+      target = validate(next);
       hop++;
       if (!target.ok)
         return {

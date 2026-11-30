@@ -75,9 +75,15 @@ export interface HopResponse {
   headers: Record<string, string>;
   body: Uint8Array;
 }
+export type RequestTarget = Omit<ParsedTarget, "port"> & { port: number };
+export type RequestHopOptions = {
+  method: "GET" | "HEAD";
+  signal: AbortSignal;
+  maxBodyBytes: number;
+};
 export type PinnedTransport = (
   target: ParsedTarget,
   address: PublicAddress,
-  options: { method: "GET" | "HEAD"; signal: AbortSignal; maxBodyBytes: number },
+  options: RequestHopOptions,
 ) => Promise<HopResponse>;
 export const redirectStatuses = new Set([301, 302, 303, 307, 308]);

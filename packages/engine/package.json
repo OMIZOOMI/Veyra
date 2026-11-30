@@ -8,6 +8,8 @@
     "./browser-egress": "./src/browser-egress/index.ts",
     "./browser-evidence": "./src/browser-evidence/index.ts",
     "./security": "./src/security/index.ts",
+    "./local-request": "./src/security/local-request.ts",
+    "./local-url": "./src/security/local-url.ts",
     "./url-policy": "./src/security/url-policy.ts"
   },
   "scripts": {

@@ -4,7 +4,16 @@ import net, { type Socket } from "node:net";
 import tls from "node:tls";
 import { classifyAddress } from "./ip-policy";
 import { localPublicAddresses } from "./local-addresses";
-import { EgressError, type PinnedTransport, redirectStatuses } from "./types";
+import { parseLoopbackUrl } from "./local-url";
+import {
+  type DnsAnswer,
+  EgressError,
+  type HopResponse,
+  type PinnedTransport,
+  type RequestHopOptions,
+  type RequestTarget,
+  redirectStatuses,
+} from "./types";
 import { validateTargetUrl } from "./url-policy";
 
 /** Internal only: receives a fresh validated pin, never a caller-supplied dispatcher/agent. */
@@ -22,6 +31,29 @@ export const requestPinned: PinnedTransport = async (target, pin, options) => {
   ) {
     throw new EgressError("PEER_MISMATCH", "connection");
   }
+  return requestAtPeer(parsed, address, options, (peerAddress) => {
+    const peer = classifyAddress(peerAddress);
+    return peer.ok && peer.address === address.address;
+  });
+};
+
+export async function requestLoopbackHop(url: string, options: RequestHopOptions) {
+  const target = parseLoopbackUrl(url);
+  if (!target.ok) throw new EgressError("PEER_MISMATCH", "connection");
+  const pin: DnsAnswer =
+    target.hostname === "[::1]"
+      ? { address: "::1", family: 6 }
+      : { address: "127.0.0.1", family: 4 };
+  const response = await requestAtPeer(target, pin, options, (peer) => peer === pin.address);
+  return { pin, response };
+}
+
+async function requestAtPeer(
+  parsed: RequestTarget,
+  address: DnsAnswer,
+  options: RequestHopOptions,
+  matchesPeer: (address: string) => boolean,
+): Promise<HopResponse> {
   options.signal.throwIfAborted();
   const secure = parsed.protocol === "https:";
   const agentOptions = {
@@ -62,11 +94,10 @@ export const requestPinned: PinnedTransport = async (target, pin, options) => {
     };
     socket.once("error", fail);
     socket.once(secure ? "secureConnect" : "connect", () => {
-      const peer = classifyAddress(socket.remoteAddress ?? "");
+      const peerMatches = matchesPeer(socket.remoteAddress ?? "");
       if (options.signal.aborted) return fail(new EgressError("ABORTED", "connection"));
       if (
-        !peer.ok ||
-        peer.address !== address.address ||
+        !peerMatches ||
         socket.remotePort !== parsed.port ||
         (secure && !(socket as tls.TLSSocket).authorized)
       ) {
@@ -171,4 +202,4 @@ export const requestPinned: PinnedTransport = async (target, pin, options) => {
     pendingSocket?.destroy();
     agent.destroy();
   }
-};
+}

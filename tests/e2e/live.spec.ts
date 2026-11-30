@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { liveReportFixture } from "../fixtures/live-report";
 import { navigationReviewReport } from "../fixtures/navigation-review-report";
+import { prelaunchReport } from "../fixtures/prelaunch-report";
 
 let id: string;
 let filename: string;
@@ -545,6 +546,59 @@ test("navigation suggestions are separate from problems and repeat scans acknowl
       true,
     );
     expect(errors).toEqual([]);
+  } finally {
+    await unlink(nextFile).catch(() => {});
+  }
+});
+
+test("pre-launch advisories retain evidence, export and repeat-scan progress", async ({ page }) => {
+  await writeFile(filename, JSON.stringify(prelaunchReport(id)));
+  const nextId = randomUUID();
+  const nextFile = path.join(path.dirname(filename), `${nextId}.json`);
+  await writeFile(nextFile, JSON.stringify(prelaunchReport(nextId, true)));
+  try {
+    await page.goto(`/report/${id}`);
+    await expect(page.getByRole("heading", { name: "1 problem flagged" })).toBeVisible();
+    const suggestions = page.getByRole("region", { name: "Worth checking" });
+    await expect(suggestions.getByRole("listitem")).toHaveCount(6);
+    const titles = suggestions
+      .getByRole("listitem")
+      .filter({ hasText: "Pages share the same title" });
+    await expect(titles).toContainText("Homepage, /about");
+    const share = suggestions
+      .getByRole("listitem")
+      .filter({ hasText: "Share preview is missing details" });
+    await expect(share).toContainText("og:image");
+    const indexing = suggestions.getByRole("listitem").filter({ hasText: "Check if intentional" });
+    await expect(indexing).toContainText("noindex directive");
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download report" }).click();
+    const download = await downloadPromise;
+    const chunks: Buffer[] = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    const exported = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    expect(exported.prelaunchSuggestions).toHaveLength(3);
+    await indexing.getByRole("button", { name: /See evidence for \/about/ }).click();
+    await expect(page.locator(".evidence-record")).toHaveCount(1);
+    await expect(page.locator(".observation-data")).toContainText("metaNoindex");
+    await expect(page.getByText("Supports suggestions worth checking")).toBeVisible();
+    await page.route("**/api/scans", (route) =>
+      route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ id: nextId }),
+      }),
+    );
+    await page.getByRole("button", { name: "Scan again", exact: true }).click();
+    await expect(page).toHaveURL(`/report/${nextId}?previous=${id}`);
+    await expect(
+      page.getByText("6 earlier suggestions no longer observed", { exact: false }),
+    ).toBeVisible();
+    await expect(page.getByText("Still 1 problem flagged", { exact: true })).toBeVisible();
+    await expect(suggestions).toContainText("No suggestions were flagged on the pages reviewed.");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   } finally {
     await unlink(nextFile).catch(() => {});
   }

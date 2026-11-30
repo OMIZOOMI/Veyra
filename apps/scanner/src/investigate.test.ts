@@ -188,14 +188,39 @@ describe("real collector through deterministic DNS/transport fixtures", () => {
     expect(report.prelaunchSuggestions?.some((item) => item.rule === "NOINDEX")).toBe(expected);
   });
 
+  it("ignores preview and robots tags inside inert templates", async () => {
+    site["/"] = {
+      body: healthy.replace(
+        "</head>",
+        '<template><meta property="og:image" content="/embedded.png"><meta name="robots" content="noindex"></template></head>',
+      ),
+    };
+    expect((await run()).prelaunchSuggestions?.map((item) => item.rule)).toEqual([
+      "MISSING_SHARE_PREVIEW",
+    ]);
+  });
+
+  it("uses explicitly declared Open Graph values when page text fallbacks are absent", async () => {
+    site["/"] = {
+      body: healthy
+        .replace("<title>Healthy</title>", "")
+        .replace('<meta name="description" content="A document">', "")
+        .replace(
+          "</head>",
+          '<meta property="og:title" content="Preview title"><meta property="og:description" content="Preview description"><meta property="og:image" content="/cover.png"></head>',
+        ),
+    };
+    expect((await run()).prelaunchSuggestions).toEqual([]);
+  });
+
   it("does not compare titles truncated to the same display text", async () => {
     const prefix = "x".repeat(500);
     site["/"] = {
       body: healthy
-        .replace("Healthy</title>", prefix + "A</title>")
+        .replace("Healthy</title>", `${prefix}A</title>`)
         .replace("</body>", '<a href="/about">About</a></body>'),
     };
-    site["/about"] = { body: healthy.replace("Healthy</title>", prefix + "B</title>") };
+    site["/about"] = { body: healthy.replace("Healthy</title>", `${prefix}B</title>`) };
     expect(
       (await run()).prelaunchSuggestions?.some((item) => item.rule === "DUPLICATE_PAGE_TITLE"),
     ).toBe(false);

@@ -47,3 +47,24 @@ it("validates advisory evidence references and rejects records from the wrong pa
   locations[1].evidenceId = "E-prelaunch-0";
   expect(ScanReportSchema.safeParse(report).success).toBe(false);
 });
+
+it("can compare a new report with a saved V1.1 report without inventing a newly observed advisory", () => {
+  const prior = ScanReportSchema.parse(prelaunchReport("review-before"));
+  delete prior.prelaunchSuggestions;
+  const after = prelaunchReport("review-after");
+  after.summary.startedAt = "2026-10-01T11:00:00.000Z";
+  expect(compareScans(prior, ScanReportSchema.parse(after))?.suggestions).toBe(
+    "6 suggestions worth checking now",
+  );
+});
+
+it("keeps duplicate title progress uncertain if a repeated scan truncated a matching title", () => {
+  const prior = ScanReportSchema.parse(prelaunchReport("review-before"));
+  const after = ScanReportSchema.parse(prelaunchReport("review-after", true));
+  const metadata = after.evidence.find((item) => item.id === "E-prelaunch-1");
+  if (!metadata?.data) throw new Error("Missing metadata fixture");
+  metadata.data.title = "x".repeat(500);
+  expect(compareScans(prior, after)?.suggestions).toBe(
+    "5 earlier suggestions no longer observed · No suggestions flagged on the pages reviewed · Some earlier suggestions could not be checked again.",
+  );
+});

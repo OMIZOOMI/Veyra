@@ -92,10 +92,7 @@ describe("real collector through deterministic DNS/transport fixtures", () => {
       ),
     ).toBe(true);
     expect(report.findings.map((item) => item.title)).toEqual(
-      expect.arrayContaining([
-        "Document returned HTTP 404",
-        "Fetched pages share a document title",
-      ]),
+      expect.arrayContaining(["Document returned HTTP 404"]),
     );
     expect(report.findings.every((item) => item.provenance === "DERIVED")).toBe(true);
     expect(report.agentRuns).toEqual([]);
@@ -108,6 +105,102 @@ describe("real collector through deterministic DNS/transport fixtures", () => {
     expect(requestedPaths()).toEqual(["/", "/robots.txt", "/sitemap.xml", "/about", "/broken"]);
     expect(report.investigation?.requestCount).toBe(5);
   });
+  it("groups normalized titles of successful pages as one advisory", async () => {
+    site["/about"] = { body: healthy.replace("<title>Healthy", "<title>   HEALTHY  ") };
+    site["/broken"] = { status: 404, body: healthy };
+    const report = await run();
+    const duplicate = report.prelaunchSuggestions?.find(
+      (item) => item.rule === "DUPLICATE_PAGE_TITLE",
+    );
+    expect(duplicate).toMatchObject({
+      provenance: "DERIVED",
+      locations: [{ path: "/" }, { path: "/about" }],
+    });
+    expect(report.findings.map((item) => item.title)).toEqual(["Document returned HTTP 404"]);
+    expect(
+      duplicate?.locations.map(
+        (location) => report.evidence.find((item) => item.id === location.evidenceId)?.code,
+      ),
+    ).toEqual(["DOCUMENT_METADATA", "DOCUMENT_METADATA"]);
+  });
+
+  it("uses standard text and Twitter image fallbacks without fetching images", async () => {
+    site["/"] = {
+      body: healthy.replace(
+        "</head>",
+        '<meta name="twitter:image" content="/cover.png?token=metadata-only"></head>',
+      ),
+    };
+    const report = await run();
+    expect(report.prelaunchSuggestions).toEqual([]);
+    expect(requestedPaths()).toEqual(["/", "/robots.txt", "/sitemap.xml"]);
+    expect(JSON.stringify(report)).not.toContain("metadata-only");
+  });
+
+  it("shows only the missing preview fields and records no raw image URL", async () => {
+    site["/"] = {
+      body: healthy
+        .replace('<meta name="description" content="A document">', "")
+        .replace(
+          "</head>",
+          '<meta property="og:image" content="data:image/png;base64,ignored"></head>',
+        ),
+    };
+    const report = await run();
+    expect(report.prelaunchSuggestions).toMatchObject([
+      { rule: "MISSING_SHARE_PREVIEW", locations: [{ path: "/" }] },
+    ]);
+    expect(
+      report.evidence.find((item) => item.code === "DOCUMENT_METADATA")?.data?.sharePreviewMissing,
+    ).toEqual(["og:description", "og:image"]);
+    expect(JSON.stringify(report)).not.toContain("base64,ignored");
+  });
+
+  it("records noindex from any robots meta declaration and the final response header without quoting header text", async () => {
+    site["/"] = {
+      body: healthy.replace(
+        "</head>",
+        '<meta name="robots" content="index"><meta name="ROBOTS" content="FOLLOW, NOINDEX"></head>',
+      ),
+      headers: { "x-robots-tag": "googlebot: noindex, max-snippet: 50, test-note: private-marker" },
+    };
+    const report = await run();
+    expect(report.prelaunchSuggestions?.filter((item) => item.rule === "NOINDEX")).toMatchObject([
+      { locations: [{ path: "/" }] },
+    ]);
+    expect(report.evidence.find((item) => item.code === "DOCUMENT_METADATA")?.data).toMatchObject({
+      metaNoindex: true,
+      headerNoindex: true,
+    });
+    expect(report.findings).toEqual([]);
+    expect(JSON.stringify(report)).not.toContain("private-marker");
+  });
+
+  it.each([
+    ["googlebot: noindex", true],
+    ["none", true],
+    ["index, max-snippet: 50", false],
+    ["unavailable_after: 25 Jun 2030 15:00:00 GMT", false],
+    ["not-noindex", false],
+  ])("interprets the X-Robots-Tag directive %s", async (value, expected) => {
+    site["/"] = { body: healthy, headers: { "x-robots-tag": value } };
+    const report = await run();
+    expect(report.prelaunchSuggestions?.some((item) => item.rule === "NOINDEX")).toBe(expected);
+  });
+
+  it("does not compare titles truncated to the same display text", async () => {
+    const prefix = "x".repeat(500);
+    site["/"] = {
+      body: healthy
+        .replace("Healthy</title>", prefix + "A</title>")
+        .replace("</body>", '<a href="/about">About</a></body>'),
+    };
+    site["/about"] = { body: healthy.replace("Healthy</title>", prefix + "B</title>") };
+    expect(
+      (await run()).prelaunchSuggestions?.some((item) => item.rule === "DUPLICATE_PAGE_TITLE"),
+    ).toBe(false);
+  });
+
   it("reports navigation suggestions separately with observed evidence and no extra requests", async () => {
     site["/"] = {
       body: healthy.replace(

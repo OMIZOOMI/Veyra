@@ -18,7 +18,13 @@ Status: `[x]` done, `[ ]` pending. Days are sequencing guidance, not delivery pr
 - [x] Test intentional repetition (Save, Sign Up, logo/Home, identical responsive menus), different anchors, and bounded observation coverage.
 - [ ] Owner review and release approval; keep current V1 live on Render until approved.
 
-Later releases (not implemented in this task): V1.2 pre-launch checks; V1.3 staging/live comparison; V2 visual and responsive inspection; V3 context-aware interaction testing; V4 repository integration and developer workflows.
+## Veyra V1.2 — Pre-launch website quality checks
+
+- [x] Group duplicate document titles across scanned pages, show missing share-preview fields and surface observed indexing restrictions as review-only suggestions.
+- [x] Link each suggestion to observed evidence and distinguish suggestions no longer observed from pages that could not be checked again.
+- [ ] Owner review before merging or deploying the release candidate.
+
+Later releases: V1.3 local development testing; V1.4 staging/live comparison; V2 visual and responsive inspection; V3 authorized functional testing; V4 repository integration and developer workflows.
 
 ## Veyra V2 — Inside the website
 

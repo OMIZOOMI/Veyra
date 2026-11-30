@@ -202,11 +202,14 @@ export function EvidenceArchive({
             const claims = reportClaims(report).filter((claim) =>
               claim.evidenceIds.includes(item.id),
             );
-            const suggestions = live
-              ? (report.navigationSuggestions?.filter((suggestion) =>
-                  suggestion.locations.some((location) => location.evidenceId === item.id),
-                ) ?? [])
-              : [];
+            const supportsSuggestion =
+              live &&
+              [
+                ...(report.navigationSuggestions ?? []),
+                ...(report.prelaunchSuggestions ?? []),
+              ].some((suggestion) =>
+                suggestion.locations.some((location) => location.evidenceId === item.id),
+              );
             return (
               <article className="evidence-record" key={item.id}>
                 <div className="evidence-identity">
@@ -286,10 +289,10 @@ export function EvidenceArchive({
                           </button>
                         );
                       })
-                    ) : !suggestions.length ? (
+                    ) : !supportsSuggestion ? (
                       <span>Background information</span>
                     ) : null}
-                    {!!suggestions.length && <span>Supports suggestions worth checking</span>}
+                    {supportsSuggestion && <span>Supports suggestions worth checking</span>}
                   </div>
                 </div>
               </article>

@@ -41,30 +41,35 @@ export function inspectPrelaunch(
   $: CheerioAPI,
   base: string,
   title: string,
-  description: string,
 ): Pick<PrelaunchObservation, "sharePreviewMissing" | "metaNoindex"> {
   const present = new Set<string>();
   const recognizedTags = new Set(Object.values(previewFields).flat());
   const imageTags = new Set(previewFields["og:image"]);
   let metaNoindex = false;
-  $("meta").each((_index, node) => {
-    const element = $(node);
-    const keys = [element.attr("property"), element.attr("name")].map((key) =>
-      key?.trim().toLowerCase(),
-    );
-    const content = element.attr("content")?.trim();
-    if (!content) return;
-    if (keys[1] === "robots" && content.split(",").some(hasNoindex)) metaNoindex = true;
-    for (const key of keys) {
-      if (!key || !recognizedTags.has(key)) continue;
-      if (imageTags.has(key) && (!referenceUrl(content, base) || /^[?#]/.test(content))) continue;
-      present.add(key);
-    }
-  });
+  $("meta")
+    .not("template meta, noscript meta")
+    .each((_index, node) => {
+      const element = $(node);
+      const keys = [element.attr("property"), element.attr("name")].map((key) =>
+        key?.trim().toLowerCase(),
+      );
+      const content = element.attr("content")?.trim();
+      if (!content) return;
+      if (keys[1] === "description") present.add("description");
+      if (keys[1] === "robots" && content.split(",").some(hasNoindex)) metaNoindex = true;
+      for (const key of keys) {
+        if (!key || !recognizedTags.has(key)) continue;
+        if (imageTags.has(key) && (!referenceUrl(content, base) || /^[?#]/.test(content))) continue;
+        present.add(key);
+      }
+    });
   const sharePreviewMissing: SharePreviewField[] = [];
   if (!title && !previewFields["og:title"].some((tag) => present.has(tag)))
     sharePreviewMissing.push("og:title");
-  if (!description && !previewFields["og:description"].some((tag) => present.has(tag)))
+  if (
+    !present.has("description") &&
+    !previewFields["og:description"].some((tag) => present.has(tag))
+  )
     sharePreviewMissing.push("og:description");
   if (!previewFields["og:image"].some((tag) => present.has(tag)))
     sharePreviewMissing.push("og:image");

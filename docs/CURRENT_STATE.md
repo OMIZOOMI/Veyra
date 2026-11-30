@@ -1,5 +1,49 @@
 # Current state
 
+## Veyra V1.2 release candidate (2026-11-30)
+
+Branch `release/veyra-v1.2` starts at deployment commit `18d8455` in the
+separate `veyra-v1.2-rc` worktree. The original prototype edits retained the
+same binary diff checksum. The branch is local for review.
+
+Veyra now groups matching page titles and their affected pages, reports missing
+share-preview fields, and shows indexing restrictions from robots meta tags or
+the X-Robots-Tag response header as **Check if intentional**. All three checks use
+**Worth checking** with links to evidence and guidance. Duplicate titles move
+from low-severity problems to suggestions. Preview checks accept Twitter tags
+and standard page title and description fallbacks. Image checks inspect the
+declared address only. Repeat scans clear earlier suggestions only when every
+affected page was reviewed again. The comparison marks missing coverage and
+tracks verified problems independently. The scanner uses returned HTML and
+headers from its existing requests and reviews successfully loaded HTML pages.
+
+The first TDD checkpoint (`9c4211d`) reproduced 14 failing acceptance tests.
+The implementation checkpoint (`5095bb1`) passed 69 focused tests. A second
+test checkpoint (`0486389`) caught inert template elements being treated as
+active metadata. The final scanner ignores inert template and noscript metadata.
+
+Validation covered 2,077 test executions across the three full suites:
+
+- `pnpm test --coverage` with the three new scanner, contract and comparison
+  modules included: 1,934 passed in 56 files; 100% line and 98.64% branch
+  coverage for those modules. The scanner smoke test also passed in isolation.
+- Production Playwright UI suite: 96 passed across desktop and mobile Chromium
+  and WebKit. The new report test covered advisories, evidence links, JSON download,
+  and the repeat-scan comparison. The three advisory cards were also visually
+  inspected at 1440 px in Chromium and 390 px in WebKit.
+- `playwright test -c browser-security.config.ts`: 47 passed on a serial rerun.
+  The first run had one Chromium launch failure while other checks were running.
+- `pnpm build`, workspace typecheck, Biome on all 15 changed code files and
+  `git diff --check` passed. Repository-wide Biome still reports 11 errors,
+  5 warnings and 4 informational diagnostics in the same prototype as the base.
+
+The diff review found no new outbound requests or changes to safety policies,
+scan limits, browser-worker code, or demo fixtures. Existing reports can omit
+the optional advisory fields. Validation used local fixtures and did not scan a
+public site.
+
+**Next task:** owner review of the release candidate.
+
 ## Veyra V1.1 release candidate (2026-11-30)
 
 Local branch `release/veyra-v1.1` starts from the V1 deployment tip `f9d7bd0`.

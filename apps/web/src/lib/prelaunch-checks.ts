@@ -1,11 +1,11 @@
 import {
+  type Evidence,
   PrelaunchObservationSchema,
   type PrelaunchSuggestion,
   type ScanReport,
 } from "@crossexam/contracts";
 
-export function prelaunchObservation(report: ScanReport, evidenceId: string) {
-  const evidence = report.evidence.find((item) => item.id === evidenceId);
+function readPrelaunchObservation(evidence: Evidence | undefined) {
   if (
     evidence?.source !== "live" ||
     evidence.provenance !== "OBSERVED" ||
@@ -14,6 +14,10 @@ export function prelaunchObservation(report: ScanReport, evidenceId: string) {
     return null;
   const observation = PrelaunchObservationSchema.safeParse(evidence.data);
   return observation.success ? { ...observation.data, url: evidence.url } : null;
+}
+
+export function prelaunchObservation(report: ScanReport, evidenceId: string) {
+  return readPrelaunchObservation(report.evidence.find((item) => item.id === evidenceId));
 }
 
 function observedUrls(report: ScanReport, suggestion: PrelaunchSuggestion) {
@@ -48,7 +52,7 @@ function reviewedAgain(source: ScanReport, target: ScanReport, suggestion: Prela
         prior !== null &&
         target.evidence.some((item) => {
           if (item.url !== prior.url) return false;
-          const fresh = prelaunchObservation(target, item.id);
+          const fresh = readPrelaunchObservation(item);
           return (
             fresh !== null &&
             (suggestion.rule !== "DUPLICATE_PAGE_TITLE" || fresh.title.length < 500)

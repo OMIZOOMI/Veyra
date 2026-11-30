@@ -90,7 +90,7 @@ export function inspectHtml(body: Uint8Array, contentType: string, finalUrl: str
       resourceHosts.add(hostname);
   });
   const metadata = {
-    title: compact($("title").first().text()),
+    title: compact($("title").not("svg title, template title, noscript title").first().text()),
     description: meta.description ?? "",
     canonical: canonical ? referenceUrl($(canonical).attr("href"), base) : null,
     canonicalStatus: !canonical
@@ -134,7 +134,7 @@ export function inspectHtml(body: Uint8Array, contentType: string, finalUrl: str
     mixedContentCount,
     navigation,
     navigationReview: inspectNavigation($, finalUrl, rawBase),
-    prelaunchReview: inspectPrelaunch($, base, metadata.title, metadata.description),
+    prelaunchReview: inspectPrelaunch($, base, metadata.title),
     nofollow,
   };
 }

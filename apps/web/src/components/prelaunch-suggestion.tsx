@@ -2,6 +2,12 @@ import type { ScanReport, PrelaunchSuggestion as Suggestion } from "@crossexam/c
 import { evidenceLabel, pageLabel } from "../lib/live-checks";
 import { prelaunchObservation } from "../lib/prelaunch-checks";
 
+const shareFieldLabels = {
+  "og:title": "a share title (og:title)",
+  "og:description": "a share description (og:description)",
+  "og:image": "a preview image (og:image)",
+};
+
 function guidance(report: ScanReport, suggestion: Suggestion) {
   const id = suggestion.locations[0]?.evidenceId;
   const observation = id ? prelaunchObservation(report, id) : null;
@@ -16,7 +22,7 @@ function guidance(report: ScanReport, suggestion: Suggestion) {
     case "MISSING_SHARE_PREVIEW":
       return {
         title: "Share preview is missing details",
-        result: `The page has no usable value for ${observation.sharePreviewMissing.join(", ")}.`,
+        result: `The page has no usable value for ${observation.sharePreviewMissing.map((field) => shareFieldLabels[field]).join(", ")}.`,
         next: "Add the listed Open Graph tags to the page head, then check how the link looks when shared.",
       };
     case "NOINDEX": {

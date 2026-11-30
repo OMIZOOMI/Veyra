@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  comparablePageTitle,
+  PrelaunchObservationSchema,
+  PrelaunchSuggestionSchema,
+} from "./prelaunch";
 import { CanonicalChallengeSchema, CanonicalClaimSchema, TribunalRunSchema } from "./tribunal";
 
 export * from "./browser-evidence";
@@ -6,6 +11,7 @@ export * from "./controlled-fixture-reproducer";
 export * from "./controlled-reproducer";
 export * from "./judge";
 export * from "./linux-fixture-preflight";
+export * from "./prelaunch";
 export * from "./reproducer";
 export * from "./skeptic";
 export * from "./tribunal";
@@ -197,6 +203,7 @@ export const ScanReportSchema = z
     verdicts: z.array(VerdictSchema),
     findings: z.array(FindingSchema),
     navigationSuggestions: z.array(NavigationSuggestionSchema).max(640).optional(),
+    prelaunchSuggestions: z.array(PrelaunchSuggestionSchema).max(20).optional(),
     agentRuns: z.array(AgentRunSchema),
     tribunalRuns: z.array(TribunalRunSchema).max(1),
     investigation: z
@@ -297,6 +304,48 @@ export const ScanReportSchema = z
           )
             fail("Navigation suggestion must refer to an observed page review.");
         }
+      }
+    }
+    if (report.prelaunchSuggestions !== undefined) {
+      if (report.summary.source !== "live" || !report.investigation)
+        fail("Pre-launch suggestions require a live HTTP investigation.");
+      const recordsById = new Map(report.evidence.map((item) => [item.id, item] as const));
+      const reviewedLocations = new Set<string>();
+      for (const { rule, locations } of report.prelaunchSuggestions) {
+        const duplicate = rule === "DUPLICATE_PAGE_TITLE";
+        if (duplicate ? locations.length < 2 : locations.length !== 1)
+          fail("Unexpected pre-launch suggestion location count.");
+        const titles = new Set<string | null>();
+        for (const location of locations) {
+          const key = JSON.stringify([rule, location.path]);
+          if (reviewedLocations.has(key)) fail("Duplicate pre-launch suggestion location.");
+          reviewedLocations.add(key);
+          const record = recordsById.get(location.evidenceId);
+          const observation = PrelaunchObservationSchema.safeParse(record?.data);
+          if (
+            record?.code !== "DOCUMENT_METADATA" ||
+            record.provenance !== "OBSERVED" ||
+            !observation.success ||
+            !report.pages.some(
+              (page) =>
+                page.path === location.path &&
+                page.finalUrl === record.url &&
+                page.statusCode >= 200 &&
+                page.statusCode < 300,
+            )
+          ) {
+            fail("Pre-launch suggestion must refer to observed metadata for the affected page.");
+            continue;
+          }
+          const data = observation.data;
+          if (duplicate) titles.add(comparablePageTitle(data.title));
+          if (rule === "MISSING_SHARE_PREVIEW" && !data.sharePreviewMissing.length)
+            fail("Share-preview suggestion must identify a missing field.");
+          if (rule === "NOINDEX" && !data.metaNoindex && !data.headerNoindex)
+            fail("Noindex suggestion must have a recorded directive.");
+        }
+        if (duplicate && (titles.size !== 1 || titles.has(null)))
+          fail("Duplicate-title suggestion must reference matching page titles.");
       }
     }
     const evidenceIds = new Set(report.evidence.map((item) => item.id));

@@ -4,7 +4,7 @@ import type { ScanReport } from "@crossexam/contracts";
 import { ArrowUpRight } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { pageLimitNotice, type ScanComparison } from "../lib/live-checks";
+import { pageLimitNotice, type ScanComparison, suggestionCount } from "../lib/live-checks";
 import { LiveChecks } from "./live-checks";
 import styles from "./live-report.module.css";
 
@@ -28,6 +28,7 @@ export function LiveOverview({
   const chartPages = report.pages.slice(0, 6);
   const longestFetch = Math.max(1, ...chartPages.map((page) => page.durationMs));
   const problemCount = report.findings.length;
+  const suggestions = suggestionCount(report);
   const investigation = report.investigation;
   const limitNotice = pageLimitNotice(report);
 
@@ -60,11 +61,9 @@ export function LiveOverview({
               <em>flagged</em>
             </h2>
           )}
-          {!comparison && !!report.navigationSuggestions?.length && (
+          {!comparison && suggestions > 0 && (
             <p>
-              {report.navigationSuggestions.length}{" "}
-              {report.navigationSuggestions.length === 1 ? "suggestion" : "suggestions"} worth
-              checking
+              {suggestions} {suggestions === 1 ? "suggestion" : "suggestions"} worth checking
             </p>
           )}
           {limitNotice && <p className="scan-limit-notice">{limitNotice}</p>}

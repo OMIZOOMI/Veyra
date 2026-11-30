@@ -5,6 +5,7 @@ import type {
   Page,
   ScanReport,
 } from "@crossexam/contracts";
+import { comparePrelaunch, prelaunchObservation } from "./prelaunch-checks";
 
 type CheckState = "failed" | "passed" | "unchecked";
 type Observation = { question: string; result: string; state?: CheckState };
@@ -363,22 +364,43 @@ function sameReviewCoverage(
   });
 }
 
+export function suggestionCount(report: ScanReport) {
+  return (report.navigationSuggestions?.length ?? 0) + (report.prelaunchSuggestions?.length ?? 0);
+}
+
 function compareSuggestions(prior: ScanReport, report: ScanReport) {
   const before = prior.navigationSuggestions;
   const after = report.navigationSuggestions;
-  if (before === undefined && after === undefined) return undefined;
+  if (
+    before === undefined &&
+    after === undefined &&
+    prior.prelaunchSuggestions === undefined &&
+    report.prelaunchSuggestions === undefined
+  )
+    return undefined;
   const previousKeys = new Set(before?.map(suggestionKey));
   const currentKeys = new Set(after?.map(suggestionKey));
   const absent = (before ?? []).filter((item) => !currentKeys.has(suggestionKey(item)));
-  const noLongerObserved = absent.filter(
+  const removedNavigation = absent.filter(
     (item) => after !== undefined && sameReviewCoverage(prior, report, item),
   ).length;
-  const newlyObserved = (after ?? []).filter(
+  const newNavigation = (after ?? []).filter(
     (item) =>
       !previousKeys.has(suggestionKey(item)) &&
       before !== undefined &&
       sameReviewCoverage(report, prior, item),
   ).length;
+  const prelaunch = comparePrelaunch(prior, report);
+  const noLongerObserved = removedNavigation + prelaunch.noLongerObserved;
+  const newlyObserved = newNavigation + prelaunch.newlyObserved;
+  const currentCount = suggestionCount(report);
+  const reviewed =
+    (after !== undefined &&
+      report.evidence.some(
+        (item) => observed(item) && item.data?.navigationReviewComplete === true,
+      )) ||
+    (report.prelaunchSuggestions !== undefined &&
+      report.evidence.some((item) => prelaunchObservation(report, item.id) !== null));
   const summary = [
     noLongerObserved
       ? `${noLongerObserved} earlier ${noLongerObserved === 1 ? "suggestion" : "suggestions"} no longer observed`
@@ -386,14 +408,13 @@ function compareSuggestions(prior: ScanReport, report: ScanReport) {
     newlyObserved
       ? `${newlyObserved} new ${newlyObserved === 1 ? "suggestion" : "suggestions"}`
       : "",
-    after?.length
-      ? `${after.length} ${after.length === 1 ? "suggestion" : "suggestions"} worth checking now`
+    currentCount
+      ? `${currentCount} ${currentCount === 1 ? "suggestion" : "suggestions"} worth checking now`
       : "",
-    after?.length === 0 &&
-    report.evidence.some((item) => observed(item) && item.data?.navigationReviewComplete === true)
-      ? "No suggestions flagged on the pages reviewed"
+    currentCount === 0 && reviewed ? "No suggestions flagged on the pages reviewed" : "",
+    absent.length > removedNavigation || prelaunch.unverified
+      ? "Some earlier suggestions could not be checked again."
       : "",
-    absent.length > noLongerObserved ? "Some earlier suggestions could not be checked again." : "",
   ].filter(Boolean);
   return summary.length ? summary.join(" · ") : undefined;
 }

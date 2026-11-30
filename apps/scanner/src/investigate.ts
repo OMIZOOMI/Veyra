@@ -22,6 +22,7 @@ import {
   navigationObservation,
   navigationSuggestions,
 } from "./navigation-review";
+import { headerHasNoindex, prelaunchSuggestions } from "./prelaunch-review";
 import { addEvidence, addFinding, documentFindings } from "./report";
 
 const headerNames = [
@@ -106,7 +107,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
   const seen = new Set<string>();
   const pageUrls = new Map<string, string>();
   const pageLinks = new Map<string, string[]>();
-  const titles = new Map<string, { path: string; evidenceId: string }[]>();
+  const reviewedPrelaunch: Parameters<typeof prelaunchSuggestions>[0][number][] = [];
   const reviewedNavigation: { path: string; evidenceId: string; review: NavigationReview }[] = [];
   let robotsRules: string[] = [];
   let canDiscover = false;
@@ -280,6 +281,12 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
       return;
     }
     page.title = document.metadata.title || path;
+    const successful = result.statusCode >= 200 && result.statusCode < 300;
+    const prelaunch = {
+      title: document.metadata.title,
+      ...document.prelaunchReview,
+      headerNoindex: headerHasNoindex(result.headers["x-robots-tag"]),
+    };
     const metadataId = addEvidence(report, {
       code: "DOCUMENT_METADATA",
       kind: "metadata",
@@ -287,7 +294,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
       capturedAt,
       title: `Document metadata · ${path}`,
       detail: `Title: ${document.metadata.title || "not present"}. Description: ${document.metadata.description || "not present"}. Language: ${document.metadata.lang || "not declared"}. Values describe returned HTML only.`,
-      data: document.metadata,
+      data: { ...document.metadata, ...(successful ? prelaunch : {}) },
     });
     const structureId = addEvidence(report, {
       code: "DOCUMENT_STRUCTURE",
@@ -318,7 +325,11 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
         mixedContentCount: document.mixedContentCount,
       },
     });
-    if (result.statusCode >= 200 && result.statusCode < 300) {
+    if (successful) {
+      reviewedPrelaunch.push({
+        location: { path, evidenceId: metadataId },
+        observation: prelaunch,
+      });
       documentFindings(report, document, path, metadataId, structureId, resourceId);
       reviewedNavigation.push({ path, evidenceId: structureId, review: document.navigationReview });
       if (!document.navigationReview.complete)
@@ -336,10 +347,6 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
           verification:
             "Measure the response body size after any change; assess browser performance separately.",
         });
-      if (document.metadata.title && document.metadata.title.length < SCAN_LIMITS.maxTextLength) {
-        const key = document.metadata.title.toLowerCase();
-        titles.set(key, [...(titles.get(key) ?? []), { path, evidenceId: metadataId }]);
-      }
       pageLinks.set(page.id, document.navigation);
       if (!document.nofollow) for (const link of document.navigation) enqueue(link, depth + 1);
       else note(`${path}: robots meta disallows following links.`);
@@ -494,19 +501,7 @@ export async function investigate(input: ScanInput, signal?: AbortSignal): Promi
           .filter((id): id is string => !!id && id !== page.id),
       ),
     ];
-  for (const matches of titles.values())
-    if (matches.length > 1)
-      addFinding(report, {
-        title: "Fetched pages share a document title",
-        description: `${matches.length} fetched documents have the same normalized title in their returned HTML. Ranking or user impact was not measured.`,
-        category: "Metadata",
-        severity: "low",
-        evidenceIds: matches.map((item) => item.evidenceId),
-        affectedPaths: matches.map((item) => item.path),
-        recommendation:
-          "Consider descriptive page-specific titles where the pages serve different purposes.",
-        verification: "Compare title elements from the same set of pages after any change.",
-      });
+  report.prelaunchSuggestions = prelaunchSuggestions(reviewedPrelaunch);
   report.navigationSuggestions = navigationSuggestions(reviewedNavigation);
   const order = { high: 0, medium: 1, low: 2, info: 3 };
   report.findings.sort((a, b) => order[a.severity] - order[b.severity]);

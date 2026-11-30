@@ -24,7 +24,14 @@ Status: `[x]` done, `[ ]` pending. Days are sequencing guidance, not delivery pr
 - [x] Link each suggestion to observed evidence and distinguish suggestions no longer observed from pages that could not be checked again.
 - [ ] Owner review before merging or deploying the release candidate.
 
-Later releases: V1.3 local development testing; V1.4 staging/live comparison; V2 visual and responsive inspection; V3 authorized functional testing; V4 repository integration and developer workflows.
+## Veyra V1.3 — Local development testing
+
+- [x] Add an explicit loopback launcher that selects one development site and uses the shared collector and report UI.
+- [x] Save local history separately from hosted reports. Verify the repair and repeat-scan flow against a local HTTP fixture.
+- [x] Package a source archive and checksum with setup instructions.
+- [ ] Owner review before a GitHub release.
+
+Later releases: V1.4 staging/live comparison; V2 visual and responsive inspection; V3 authorized functional testing; V4 repository integration and developer workflows.
 
 ## Veyra V2 — Inside the website
 

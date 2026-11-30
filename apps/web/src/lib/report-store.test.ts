@@ -57,3 +57,27 @@ it("bounds retention and expires reports without exposing corrupt documents", as
   await writeFile(path.join(directory, file), "not json");
   expect(await store.readReport(file.replace(".json", ""))).toBeNull();
 });
+
+it("keeps durable local history for the selected target in a separate directory", async () => {
+  const hosted = liveReportFixture(randomUUID());
+  await store.saveReport(hosted);
+  const targetUrl = "http://127.0.0.1:3000/";
+  const reportDirectory = path.join(root, "local");
+  const runtime = await import("./local-runtime");
+  const selection = { origin: "http://127.0.0.1:4173", reportDirectory, targetUrl };
+  const setting = vi.spyOn(runtime, "localRuntime").mockReturnValue(selection);
+  const first = liveReportFixture(randomUUID());
+  first.summary.targetUrl = targetUrl;
+  await store.saveReport(first);
+  await utimes(path.join(reportDirectory, `${first.summary.id}.json`), new Date(0), new Date(0));
+  await expect(store.saveReport(hosted)).rejects.toThrow("Invalid live report");
+  expect(await store.readReport(hosted.summary.id)).toBeNull();
+  expect(await store.localReportHistory()).toEqual([first.summary]);
+  setting.mockReturnValue({ ...selection, targetUrl: "http://127.0.0.1:3001/" });
+  expect(await store.readReport(first.summary.id)).toBeNull();
+  expect(await store.localReportHistory()).toEqual([]);
+  setting.mockReturnValue(undefined);
+  expect(await store.readReport(hosted.summary.id)).not.toBeNull();
+  expect(await store.readReport(first.summary.id)).toBeNull();
+  expect(await store.localReportHistory()).toEqual([]);
+});

@@ -1,21 +1,72 @@
 .veyra-report.local-workspace {
+  --ink: var(--veyra-ink);
+  --muted: var(--veyra-muted);
+  --line: var(--veyra-rule);
+  --blue: var(--veyra-blue-deep);
   display: grid;
   gap: clamp(2rem, 6vw, 5rem);
   width: min(100% - 2.5rem, 52rem);
   margin-inline: auto;
   padding-block: clamp(2rem, 7vw, 6rem);
+  color: var(--ink);
+  font: 1rem / 1.5 var(--veyra-font);
 }
 
-.local-workspace header,
-.local-workspace section {
+.local-workspace :is(header, section) {
   min-width: 0;
+}
+
+.local-workspace h1 {
+  font-size: clamp(2.75rem, 6vw, 4rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+.local-workspace h2 {
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.local-workspace :is(header, section) > p {
+  margin-block-start: 0.5rem;
+  color: var(--muted);
 }
 
 .local-workspace .scan-form-wrap {
   margin-block-start: 1.5rem;
 }
 
-.local-workspace input {
+.local-workspace .scan-form {
+  border-radius: 12px;
+}
+
+.local-workspace .scan-form input {
   min-width: 0;
   width: 100%;
+  font: 0.9rem var(--veyra-mono);
+}
+
+.local-workspace .scan-form .button {
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.local-workspace .form-note {
+  font-size: 0.875rem;
+}
+
+@media (max-width: 500px) {
+  .local-workspace .scan-form {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0.5rem;
+  }
+
+  .local-workspace .scan-form .button {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: center;
+  }
 }

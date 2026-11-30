@@ -1,5 +1,55 @@
 # Current state
 
+## Veyra V1.3 release candidate (2026-11-30)
+
+Branch `release/veyra-v1.3` starts at deployed V1.2 commit `36b7fbd` in the
+separate `veyra-v1.3-rc` worktree. The four prototype edits in the original
+checkout retained the same diff checksum. Review is local to this branch.
+
+`pnpm veyra:local --target http://localhost:3000/` opens a loopback-only
+workspace at the printed address. It runs the existing collector and report
+UI with a separate HTTP destination gate restricted to the selected origin
+and a separate history of the latest 20 reports. The hosted launch path and
+deployment configuration retain their existing destination and origin
+checks. See [local setup and packaging](veyra-local.md) and
+[the security boundary](SECURITY.md#veyra-local-boundary).
+
+TDD evidence from the requested acceptance cases:
+
+| Case | RED checkpoint | GREEN evidence |
+| --- | --- | --- |
+| Real loopback scan with no requests to a second local origin | `ef803cd` — 3 local tests failed because the runner was absent, 6 public denials passed | `6c931eb` — 297 tests passed across the local fixture and existing hosted network tests |
+| Launch, scan, repair, repeat scan and persisted history | `a7eb213` — a production Playwright test could not start the absent launcher | `035d331` — desktop Chromium and phone WebKit verified the Pricing 404, its repair, previous-report link, and history after restart |
+
+Final verification:
+
+- `pnpm build` (including workspace typecheck) passed again after the final
+  local workspace CSS adjustment.
+- Full Vitest suite with V8 coverage: 1,966 passed across 58 files, 88.96%
+  line coverage and 82.76% branch coverage. New loopback URL and request
+  modules reached 100% line coverage. A local storage regression test also
+  verifies separation from hosted reports and history across target changes.
+- Production Playwright: 104 passed on a serial run across desktop and mobile
+  Chromium and WebKit. Two existing WebKit disclosure checks timed out in an
+  earlier concurrent run; both passed on the serial run. All eight local
+  workspace and repeat-scan tests passed again after the final CSS adjustment.
+  The desktop and phone traces were inspected for layout and readability.
+- Browser-worker fixture suite: 47 passed. No browser-worker implementation
+  changes. Linux-host confinement was outside this macOS validation.
+- Changed-file Biome (26 code files) and Git whitespace checks passed.
+  Repository-wide Biome retains the 11 errors, 5 warnings and 4 informational
+  diagnostics in the unchanged prototype baseline.
+- The source release archive was extracted in a separate directory, installed
+  using the frozen lockfile, built successfully, and launched against a local
+  fixture. The workspace, scan API and report returned 200, 201 and 200.
+  Packaging includes committed source, not machine-local reports or caches.
+
+The final checks use only controlled local targets. The local HTTP gate and
+launcher do not grant public DNS or private-network access to hosted scans.
+No change to Render configuration, the lockfile, or demo data.
+
+**Next task:** owner review of the local release candidate and archive.
+
 ## Veyra V1.2 release candidate (2026-11-30)
 
 Branch `release/veyra-v1.2` starts at deployment commit `18d8455` in the

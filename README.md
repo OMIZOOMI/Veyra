@@ -64,7 +64,7 @@ pnpm veyra:local --target http://localhost:3000/
 | Frontend | Next.js, React, TypeScript |
 | Scanner | Deterministic, read-only HTTP/HTML collection; up to 8 pages and 45 seconds |
 | Reliability | URL, SSRF/egress and origin safeguards; bounded report storage |
-| Quality | 826 automated checks passed for the locally verified V1.1 feature branch, including desktop and mobile Chrome/WebKit |
+| Quality | Vitest and Playwright, including desktop and mobile Chromium/WebKit |
 | Deployment | Single-instance Node service on Render |
 
 Veyra inspects returned page source and responses. Target JavaScript, browser interactions and AI analysis are not executed. See the [scanning boundaries](docs/SECURITY.md), [architecture](docs/ARCHITECTURE.md), and [deployment guide](docs/DEPLOY_RENDER.md).

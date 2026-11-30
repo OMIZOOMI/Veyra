@@ -12,6 +12,8 @@ An attacker can control a target URL, DNS answers, redirect destinations, header
 
 ## V1 URL policy
 
+For the separate Veyra Local launcher, see [the local boundary](#veyra-local-boundary) below.
+
 - HTTP and HTTPS only, with omitted/default ports or explicit **80/443**. Cross-scheme use of these two ports is permitted; every other port is denied. Empty/zero-padded port spellings are rejected.
 - All direct IPv4/IPv6 target literals are denied, including publicly routed literals. WHATWG parsing catches decimal, octal, hexadecimal, shortened IPv4, and mapped IPv6 URL forms before the literal rule is applied.
 - Reject userinfo, including empty `@`/`:@`; unsupported schemes; malformed/overlong input (2048 characters); raw whitespace, control/format characters, backslashes, and percent-encoded ASCII controls. No trimming or repair of ambiguous input. Percent escapes in the authority, empty DNS labels, underscores, trailing dots, overlong labels, and single-label names are denied.
@@ -26,6 +28,25 @@ IPv4 denies unspecified/this-network space, all 127/8, RFC1918, 169.254/16, CGNA
 IPv6 denies unspecified/loopback, ULA, link-local/site-local, multicast, IPv4-mapped/compatible representations, NAT64/translation, Teredo/6to4, documentation, protocol assignments, and other reserved/non-global space. V1 accepts only ordinary `2000::/3` global unicast after excluding its special-purpose ranges (including `2001::/23`, `2001:db8::/32`, `2002::/16`, `2620:4f:8000::/48`, and `3fff::/20`). Globally reachable special-purpose exceptions are deliberately denied. IPv6 scope/zone identifiers are invalid.
 
 DNS answers matching the scanner's own globally numbered interfaces are also denied, and this is rechecked immediately before connection. This does not identify every publicly numbered service routed internally or exposed by NAT; operator network isolation remains necessary.
+
+## Veyra Local boundary
+
+The hosted launch path continues to use `safeRequest` and rejects loopback,
+private, link-local and metadata destinations. Only the separate Veyra Local
+executable enables its local workspace. A configured public origin prevents
+activation. The local UI binds to `127.0.0.1`, checks the socket and exact Host
+before routing, prevents framing, and checks browser Origin and Fetch Metadata.
+The scan API accepts only the entry URL selected at launch.
+
+Each local hop is revalidated against that URL's exact HTTP origin and pinned
+to IPv4 or IPv6 loopback with peer address and port verification. `localhost`
+maps to IPv4 loopback without DNS. Links and redirects cannot change the target
+host or port. Local requests retain GET/HEAD, deadline, body, and redirect
+bounds. The shared collector applies its existing navigation and action-path
+filters. The local process trusts the developer's OS and account, including
+programs already able to access that account's loopback services and files.
+Local reports are stored separately and the workspace only reads reports for
+the selected URL. See [Veyra Local setup](veyra-local.md).
 
 ## DNS and rebinding guarantees
 

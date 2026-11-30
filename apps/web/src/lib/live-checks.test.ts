@@ -222,6 +222,26 @@ it("reports earlier suggestions no longer observed without calling them fixed pr
   });
 });
 
+it("separates a verified 404 repair from navigation suggestions no longer observed in the same scan", () => {
+  const prior = navigationReviewReport("review-before");
+  const report = navigationReviewReport("review-after", true);
+  const response = report.evidence.find(
+    (item) => item.code === "HTTP_STATUS" && item.url.endsWith("/broken"),
+  );
+  const page = report.pages.find((item) => item.path === "/broken");
+  if (!response || !page) throw new Error("Missing broken link fixture");
+  response.data = { statusCode: 200, finalUrl: response.url };
+  page.statusCode = 200;
+  report.findings = [];
+  report.summary.findingCount = 0;
+  expect(compareScans(prior, report)).toMatchObject({
+    headline: "1 problem fixed · No problems flagged now",
+    details: ["/broken now responds successfully."],
+    suggestions:
+      "3 earlier suggestions no longer observed · No suggestions flagged on the pages reviewed",
+  });
+});
+
 it("does not claim suggestions disappeared when a relevant page was not reviewed again", () => {
   const prior = navigationReviewReport("review-before");
   const report = navigationReviewReport("review-after", true);

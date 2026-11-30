@@ -1,5 +1,38 @@
 # Current state
 
+## Veyra V1.1 release candidate (2026-11-30)
+
+Local branch `release/veyra-v1.1` starts from the V1 deployment tip `f9d7bd0`.
+The existing navigation work `d7e3315` cherry-picked without conflicts as
+`00bf423`. The release candidate is ready for review in its separate worktree.
+No remote refs or deployment were updated. The original checkout's four
+prototype changes retained the same diff checksum before and after validation.
+
+The locked install succeeded on Node 24.18.1 and pnpm 11.25.0 after a dependency
+download retry. Production build and workspace typecheck passed. Validation
+covered 2,055 distinct test executions on this candidate:
+
+- `pnpm test`: 1,916 passed across 55 files, including the scanner, engine and
+  report tests. `pnpm scanner:smoke` passed the same collector smoke test in isolation.
+- `E2E_PRODUCTION=1 pnpm test:e2e`: 46 passed on pinned Chromium across desktop
+  and mobile profiles. An earlier run with installed Chrome also passed 46/46.
+  A temporary WebKit configuration passed another 46 tests across desktop
+  and phone profiles. The temporary configurations were removed.
+- `pnpm exec playwright test -c browser-security.config.ts`: 47 passed with
+  pinned Chromium on rerun after an initial Playwright startup error.
+- Biome passed on all 18 V1.1 TypeScript and CSS files. Repository-wide lint
+  reported 11 errors, 5 warnings and 4 informational diagnostics. The same
+  totals were reproduced on the deployment base's prototype files.
+  Linux host isolation was outside the macOS test environment.
+
+V1.1 acceptance passed for conflicting menu labels, intentional repeat links,
+missing anchors shown under **Worth checking**, and repeat-scan wording that
+separates verified 404 repairs from suggestions no longer observed. The
+scanner test reads the exact before/after HTML in [the demo guide](demos/v1.1/README.md).
+The UI tests render controlled reports. No public target was scanned.
+
+**Next task:** owner review of the release candidate before any deployment.
+
 ## Veyra V1.1 — Website Quality Intelligence (2026-11-26)
 
 Implemented locally on `feature/veyra-v1-1-navigation`, based on deployed V1

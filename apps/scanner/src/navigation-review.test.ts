@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { inspectHtml } from "./documents";
 import { SCAN_LIMITS } from "./limits";
@@ -104,6 +105,18 @@ describe("low-noise navigation review", () => {
     expect(
       navigationSuggestions([page('<a href="#Pricing">Pricing</a><div id="pricing"></div>')]),
     ).toHaveLength(1);
+  });
+  it("finds only the confusing menu link in the published demo and clears it after the edit", () => {
+    const readDemo = (version: "before" | "after") =>
+      readFileSync(new URL(`../../../docs/demos/v1.1/${version}.html`, import.meta.url), "utf8");
+    expect(navigationSuggestions([page(readDemo("before"))])).toMatchObject([
+      {
+        rule: "NAV_DUPLICATE_DESTINATION",
+        destination: "/#product",
+        locations: [{ labels: ["Product", "Demo"] }],
+      },
+    ]);
+    expect(navigationSuggestions([page(readDemo("after"))])).toEqual([]);
   });
   it("finds inconsistent names across nav areas and pages", () => {
     expect(

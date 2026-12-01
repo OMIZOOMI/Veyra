@@ -114,6 +114,14 @@ test("Veyra Local reports, rescans and retains history across restarts", async (
     });
     expect(differentTarget.status()).toBe(400);
     expect(visited).toEqual([]);
+    await page.getByRole("link", { name: "Compare staging and production" }).click();
+    await expect(page.getByLabel("Staging URL")).toHaveValue(`${fixture.origin}/`);
+    await expect(page.getByLabel("Staging URL")).not.toBeEditable();
+    await page.getByLabel("Production URL").fill(`${fixture.origin}/`);
+    await page.getByRole("button", { name: "Compare websites" }).click();
+    await expect(page.getByRole("status")).toContainText("Production");
+    expect(visited).toEqual([]);
+    await page.getByRole("link", { name: "Veyra home" }).click();
     await page.getByRole("button", { name: "Scan website" }).click();
     const reportPattern = /\/report\/[a-f0-9-]{36}$/;
     await expect(page).toHaveURL(reportPattern);

@@ -81,3 +81,33 @@ it("keeps durable local history for the selected target in a separate directory"
   expect(await store.readReport(first.summary.id)).toBeNull();
   expect(await store.localReportHistory()).toEqual([]);
 });
+
+it("saves the pair atomically in the same record budget, isolates local staging and rejects mismatched identity", async () => {
+  const { environmentFixture } = await import("../../../../tests/fixtures/environment-comparison");
+  const id = randomUUID();
+  const pair = environmentFixture(id);
+  expect(await store.saveComparison(pair)).toBe(id);
+  expect(await store.readComparison(id)).toEqual(pair);
+  expect(await store.readReport(id)).toBeNull();
+  expect(await store.readComparison(pair.staging.summary.id)).toBeNull();
+  expect(await store.readComparison("../../.env")).toBeNull();
+  const directory = path.join(root, ".crossexam/reports");
+  expect(await readdir(directory)).toEqual([`${id}.json`]);
+  await utimes(path.join(directory, `${id}.json`), new Date(0), new Date(0));
+  expect(await store.readComparison(id)).toBeNull();
+  const runtime = await import("./local-runtime");
+  const targetUrl = "http://127.0.0.1:3000/";
+  const reportDirectory = path.join(root, "local");
+  const selection = { origin: "http://127.0.0.1:4173", targetUrl, reportDirectory };
+  const setting = vi.spyOn(runtime, "localRuntime").mockReturnValue(selection);
+  await expect(store.saveComparison(pair)).rejects.toThrow("Invalid comparison");
+  pair.staging.summary.targetUrl = targetUrl;
+  await store.saveComparison(pair);
+  await utimes(path.join(reportDirectory, `${id}.json`), new Date(0), new Date(0));
+  expect(await store.readComparison(id)).not.toBeNull();
+  expect(await store.localComparisonHistory()).toHaveLength(1);
+  expect(await store.localReportHistory()).toEqual([]);
+  setting.mockReturnValue({ ...selection, targetUrl: "http://127.0.0.1:3001/" });
+  expect(await store.readComparison(id)).toBeNull();
+  expect(await store.localComparisonHistory()).toEqual([]);
+});

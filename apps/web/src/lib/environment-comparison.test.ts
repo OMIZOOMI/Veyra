@@ -189,3 +189,75 @@ it("shares admission and rejects cross-origin and extra request fields", async (
   expect((await handleScan(request({ targetUrl: productionUrl }))).status).toBe(429);
   expect(safeRequest).not.toHaveBeenCalled();
 });
+
+it("does not confirm a repaired HTTP problem if the corresponding route redirects elsewhere", async () => {
+  const pair = await reports();
+  const response = pair.production.evidence.find(
+    (item) => item.code === "HTTP_STATUS" && item.url.endsWith("/pricing"),
+  );
+  if (!response?.data) throw new Error("Expected pricing observation");
+  response.data.finalUrl = productionUrl;
+  const diff = compareEnvironments(pair.production, pair.staging);
+  expect(diff.problems).toEqual([expect.objectContaining({ state: "unverified" })]);
+  expect(diff.coverage.find((row) => row.path === "/pricing")?.production).toBe("HTTP 200 → /");
+});
+
+it("shows duplicate titles by equivalent route pairs and only compares fully observed document metadata", async () => {
+  repaired = true;
+  const { production, staging } = await reports();
+  const pages = staging.evidence.filter((item) => item.code === "DOCUMENT_METADATA");
+  const first = pages[0];
+  const second = pages[1];
+  if (!first?.data || !second?.data) throw new Error("Expected both metadata observations");
+  second.data.title = first.data.title;
+  staging.prelaunchSuggestions?.push({
+    rule: "DUPLICATE_PAGE_TITLE",
+    provenance: "DERIVED",
+    locations: [first, second].map((item) => ({
+      path: new URL(item.url).pathname,
+      evidenceId: item.id,
+    })),
+  });
+  expect(compareEnvironments(production, staging).suggestions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        title: "Pages share the same title",
+        state: "new",
+        paths: ["/", "/pricing"],
+      }),
+    ]),
+  );
+  production.evidence = production.evidence.filter(
+    (item) => !(item.code === "DOCUMENT_METADATA" && item.url.endsWith("/pricing")),
+  );
+  expect(compareEnvironments(production, staging).suggestions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ title: "Pages share the same title", state: "unverified" }),
+    ]),
+  );
+});
+
+it("reports a change in missing preview fields even if both environments have a preview advisory", async () => {
+  repaired = true;
+  const pair = await reports();
+  for (const [report, missing] of [
+    [pair.staging, ["og:image"]],
+    [pair.production, ["og:description"]],
+  ] as const) {
+    const evidence = report.evidence.find((item) => item.code === "DOCUMENT_METADATA");
+    if (!evidence?.data) throw new Error("Expected metadata observation");
+    evidence.data.sharePreviewMissing = [...missing];
+    report.prelaunchSuggestions?.push({
+      rule: "MISSING_SHARE_PREVIEW",
+      provenance: "DERIVED",
+      locations: [{ path: "/", evidenceId: evidence.id }],
+    });
+  }
+  const diff = compareEnvironments(pair.production, pair.staging);
+  expect(diff.suggestions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ title: "Share preview is missing og:image", state: "new" }),
+      expect.objectContaining({ title: "Share preview is missing og:description", state: "fixed" }),
+    ]),
+  );
+});

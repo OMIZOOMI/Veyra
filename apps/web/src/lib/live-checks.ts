@@ -522,7 +522,7 @@ function brokenLinkProgress(prior: ScanReport, report: ScanReport, page: Page) {
   return { fixed, details: [...new Set(details)], remaining: [...remaining] };
 }
 
-function findingKey(finding: Finding) {
+export function findingKey(finding: Finding) {
   return JSON.stringify([finding.category, finding.title, [...finding.affectedPaths].sort()]);
 }
 

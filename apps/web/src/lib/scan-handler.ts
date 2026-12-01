@@ -1,7 +1,8 @@
-import { DeterministicScanRunner, LocalScanRunner } from "@crossexam/scanner";
+import { randomUUID } from "node:crypto";
+import { DeterministicScanRunner, LocalScanRunner, navigationalUrl } from "@crossexam/scanner";
 import { SCAN_LIMITS } from "@crossexam/scanner/limits";
 import { localRuntime } from "./local-runtime";
-import { saveReport } from "./report-store";
+import { saveComparison, saveReport } from "./report-store";
 
 const stateKey = Symbol.for("crossexam.scan-admission");
 type Admission = { active: boolean; starts: number[] };
@@ -62,8 +63,19 @@ function sameOrigin(request: Request, publicOrigin: string | undefined) {
   );
 }
 
-/** Single-instance Node adapter. One active scan per process. */
-export async function handleScan(request: Request): Promise<Response> {
+const comparisonPages = 3;
+const comparisonTimeoutMs = Math.floor(SCAN_LIMITS.scanTimeoutMs / 2);
+
+/** Both endpoints share the same single-process admission state. */
+export function handleScan(request: Request) {
+  return handleRequest(request, false);
+}
+
+export function handleComparison(request: Request) {
+  return handleRequest(request, true);
+}
+
+async function handleRequest(request: Request, compare: boolean): Promise<Response> {
   const publicOrigin = process.env.VEYRA_PUBLIC_ORIGIN;
   if (!sameOrigin(request, publicOrigin))
     return reply({ message: "This request is not allowed." }, 403);
@@ -95,7 +107,7 @@ export async function handleScan(request: Request): Promise<Response> {
       }
       chunks.push(next.value);
     }
-    if (timedOut && publicOrigin !== undefined)
+    if (timedOut && (compare || publicOrigin !== undefined))
       return invalidBody("The request took too long. Please try again.");
     body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
@@ -104,16 +116,55 @@ export async function handleScan(request: Request): Promise<Response> {
     clearTimeout(timeout);
     reader.releaseLock();
   }
-  if (
-    !body ||
-    typeof body !== "object" ||
-    !("targetUrl" in body) ||
-    typeof body.targetUrl !== "string" ||
-    Object.keys(body).some((key) => key !== "targetUrl")
-  )
-    return invalidBody("Enter a valid website URL.");
-  if (local && body.targetUrl !== local.targetUrl)
-    return invalidBody("Scan the site selected when you started Veyra Local.");
+  if (!body || typeof body !== "object") return invalidBody("Enter a valid website URL.");
+  let targets: string[];
+  if (compare) {
+    if (
+      !("stagingUrl" in body) ||
+      typeof body.stagingUrl !== "string" ||
+      !("productionUrl" in body) ||
+      typeof body.productionUrl !== "string" ||
+      Object.keys(body).some((key) => key !== "stagingUrl" && key !== "productionUrl")
+    )
+      return invalidBody("Enter staging and production website addresses.");
+    // Both fields are checked before either collection starts. Explicit Local
+    // may use its selected staging entry only; production is always public.
+    const staging = local
+      ? body.stagingUrl === local.targetUrl
+        ? local.targetUrl
+        : null
+      : navigationalUrl(body.stagingUrl);
+    const production = navigationalUrl(body.productionUrl);
+    if (!staging)
+      return reply(
+        {
+          message: local
+            ? "Use the staging site selected when you started Veyra Local."
+            : "Staging: enter an allowed public website address without a query string.",
+        },
+        400,
+      );
+    if (!production)
+      return reply(
+        { message: "Production: enter an allowed public website address without a query string." },
+        400,
+      );
+    if (new URL(staging).origin === new URL(production).origin)
+      return reply({ message: "Choose two different website origins." }, 400);
+    if (new URL(staging).pathname !== new URL(production).pathname)
+      return reply({ message: "Start both scans at the same page path." }, 400);
+    targets = [staging, production];
+  } else {
+    if (
+      !("targetUrl" in body) ||
+      typeof body.targetUrl !== "string" ||
+      Object.keys(body).some((key) => key !== "targetUrl")
+    )
+      return invalidBody("Enter a valid website URL.");
+    if (local && body.targetUrl !== local.targetUrl)
+      return invalidBody("Scan the site selected when you started Veyra Local.");
+    targets = [body.targetUrl];
+  }
   const now = Date.now();
   admission.starts = admission.starts.filter((start) => now - start < 60000);
   if (admission.active)
@@ -121,8 +172,10 @@ export async function handleScan(request: Request): Promise<Response> {
       { message: "Another scan is running right now. Please wait a few seconds and try again." },
       429,
     );
-  if (admission.starts.length >= 6) {
-    const seconds = Math.ceil((60000 - (now - Math.min(...admission.starts))) / 1000);
+  if (admission.starts.length + targets.length > 6) {
+    const releaseIndex = admission.starts.length + targets.length - 7;
+    const releaseAt = [...admission.starts].sort((a, b) => a - b)[releaseIndex] ?? now;
+    const seconds = Math.ceil((60000 - (now - releaseAt)) / 1000);
     return reply(
       {
         message: `Too many scans in the last minute. Please wait about ${seconds} ${seconds === 1 ? "second" : "seconds"} and try again.`,
@@ -132,21 +185,52 @@ export async function handleScan(request: Request): Promise<Response> {
     );
   }
   admission.active = true;
-  admission.starts.push(now);
+  admission.starts.push(...targets.map(() => now));
   try {
-    const runner = local ? new LocalScanRunner(local.targetUrl) : new DeterministicScanRunner();
-    const outcome = await runner.run(
-      {
-        targetUrl: body.targetUrl,
-        maxPages: SCAN_LIMITS.maxPages,
-        timeoutMs: SCAN_LIMITS.scanTimeoutMs,
-      },
-      request.signal,
-    );
-    if (request.signal.aborted) return reply({ message: "Scan cancelled." }, 422);
-    if (outcome.status !== "completed")
-      return reply({ message: outcome.message }, outcome.status === "rejected" ? 400 : 422);
-    const id = await saveReport(outcome.report);
+    const signal = compare
+      ? AbortSignal.any([request.signal, AbortSignal.timeout(SCAN_LIMITS.scanTimeoutMs)])
+      : request.signal;
+    const reports = [];
+    for (const [index, targetUrl] of targets.entries()) {
+      if (signal.aborted) return reply({ message: "Scan cancelled or time limit reached." }, 422);
+      const runner =
+        local && index === 0 ? new LocalScanRunner(local.targetUrl) : new DeterministicScanRunner();
+      const outcome = await runner.run(
+        {
+          targetUrl,
+          maxPages: compare ? comparisonPages : SCAN_LIMITS.maxPages,
+          timeoutMs: compare ? comparisonTimeoutMs : SCAN_LIMITS.scanTimeoutMs,
+        },
+        signal,
+      );
+      if (request.signal.aborted) return reply({ message: "Scan cancelled." }, 422);
+      if (outcome.status !== "completed")
+        return reply(
+          {
+            message: compare
+              ? `${index === 0 ? "Staging" : "Production"}: ${outcome.message}`
+              : outcome.message,
+          },
+          outcome.status === "rejected" ? 400 : 422,
+        );
+      reports.push(outcome.report);
+    }
+    const staging = reports[0];
+    if (!staging) throw new Error("Missing scan result");
+    if (!compare) return reply({ id: await saveReport(staging) }, 201);
+    if (signal.aborted)
+      return reply({ message: "Comparison reached its time limit. Please try again." }, 422);
+    const production = reports[1];
+    if (!production) throw new Error("Missing production result");
+    if (staging.investigation?.finalOrigin === production.investigation?.finalOrigin)
+      return reply(
+        {
+          message:
+            "Both scans ended on the same website. Choose separate staging and production sites.",
+        },
+        422,
+      );
+    const id = await saveComparison({ id: randomUUID(), staging, production });
     return reply({ id }, 201);
   } catch {
     return reply({ message: "The investigation could not be saved. Please try again." }, 500);

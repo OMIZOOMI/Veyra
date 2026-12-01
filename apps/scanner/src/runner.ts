@@ -5,6 +5,8 @@ import { validateTargetUrl } from "@crossexam/engine/url-policy";
 import { navigationalUrl } from "./crawl-policy";
 import { investigate } from "./investigate";
 
+export { navigationalUrl } from "./crawl-policy";
+
 export class DeterministicScanRunner implements ScanRunner {
   run(input: ScanInput, signal?: AbortSignal): Promise<ScanOutcome> {
     return investigate(input, signal);

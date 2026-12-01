@@ -39,10 +39,23 @@ uses IPv4 loopback.
 - Veyra collects up to eight pages using HTTP and HTML. It does not execute
   target JavaScript, sign in, click buttons, or follow links outside the
   selected origin. Run it against development data you own.
-- The newest 20 reports are kept in `~/.veyra/reports` across restarts. The
+- The newest 20 scan or comparison records are kept in `~/.veyra/reports` across restarts. The
   workspace shows history for the selected address. Set `--data-dir` to use a
   separate folder and use **Download report** to keep individual reports.
   Report contents may include information from your development site.
+
+## Compare your local staging site with production (V1.4)
+
+From the local workspace, choose **Compare staging and production**. The
+staging address is the exact local entry selected at launch. Enter the public
+production URL at the same page path. Veyra collects both sites sequentially
+and saves the paired report in your local history. Select **Compare again**
+after fixing a problem. A second local origin cannot be selected as the
+production baseline.
+
+Both reports keep their own observed evidence and coverage. The comparison
+has a total budget of six page attempts and 45 seconds. The normal single-site
+workflow still allows eight pages.
 
 ## Prepare the release files
 

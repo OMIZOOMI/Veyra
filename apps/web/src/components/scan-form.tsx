@@ -1,12 +1,9 @@
 "use client";
 
-import { validateTargetUrl } from "@crossexam/engine/url-policy";
 import { ArrowRight, Globe2, Info } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
-
-const bareDomain =
-  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?=[/?#]|$)/i;
+import { type FormEvent, useState } from "react";
+import { normalizeWebsiteAddress, websiteUrlError } from "../lib/scan-input";
+import { useInvestigationSubmission } from "./use-investigation-submission";
 
 export function ScanForm({
   repeat,
@@ -16,67 +13,27 @@ export function ScanForm({
   localTarget?: string;
 } = {}) {
   const [url, setUrl] = useState(repeat?.targetUrl ?? "");
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [invalid, setInvalid] = useState(false);
-  const controller = useRef<AbortController | null>(null);
-  const router = useRouter();
-  useEffect(() => () => controller.current?.abort(), []);
+  const {
+    feedback,
+    pending,
+    invalid,
+    reportError,
+    clearFeedback,
+    cancel,
+    submit: runScan,
+  } = useInvestigationSubmission("scan", repeat?.reportId);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (controller.current) return;
-    const trimmed = (repeat?.targetUrl ?? url).trim();
-    const targetUrl = localTarget ?? (bareDomain.test(trimmed) ? `https://${trimmed}` : trimmed);
+    if (pending) return;
+    const targetUrl = localTarget ?? normalizeWebsiteAddress(repeat?.targetUrl ?? url);
     if (!localTarget) {
-      const decision = validateTargetUrl(targetUrl);
-      if (!decision.ok || URL.parse(decision.url)?.search) {
-        setInvalid(true);
-        setFeedback(
-          decision.ok
-            ? "Remove the question mark and everything after it, then try again."
-            : ["INVALID_INPUT", "MALFORMED_URL", "INVALID_HOSTNAME"].includes(decision.reason)
-              ? "Check the address and try again. For example, example.com."
-              : "This destination cannot be scanned.",
-        );
+      const error = websiteUrlError(targetUrl);
+      if (error) {
+        reportError(error);
         return;
       }
     }
-    setInvalid(false);
-    setPending(true);
-    setFeedback("Checking your website…");
-    const active = new AbortController();
-    controller.current = active;
-    try {
-      // Same-origin application API only. The browser never contacts the entered destination.
-      const response = await fetch("/api/scans", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetUrl }),
-        signal: active.signal,
-      });
-      const result = await response.json();
-      if (!response.ok || typeof result.id !== "string") {
-        setInvalid(true);
-        setFeedback(
-          typeof result.message === "string"
-            ? result.message
-            : "The investigation could not be completed. Please try again.",
-        );
-        return;
-      }
-      setFeedback("Preparing your report…");
-      const previous = repeat ? `?previous=${encodeURIComponent(repeat.reportId)}` : "";
-      router.push(`/report/${encodeURIComponent(result.id)}${previous}`);
-    } catch {
-      setFeedback(
-        active.signal.aborted
-          ? "Investigation cancelled."
-          : "The investigation could not be completed. Please try again.",
-      );
-    } finally {
-      controller.current = null;
-      setPending(false);
-    }
+    await runScan({ targetUrl });
   }
   if (repeat) {
     return (
@@ -86,7 +43,7 @@ export function ScanForm({
         </button>
         {feedback && <p role="status">{feedback}</p>}
         {pending && (
-          <button type="button" className="text-link" onClick={() => controller.current?.abort()}>
+          <button type="button" className="text-link" onClick={cancel}>
             Cancel
           </button>
         )}
@@ -109,8 +66,7 @@ export function ScanForm({
           disabled={pending}
           onChange={(event) => {
             setUrl(event.target.value);
-            setFeedback(null);
-            setInvalid(false);
+            clearFeedback();
           }}
           placeholder="your-website.com"
           autoComplete="url"
@@ -132,7 +88,7 @@ export function ScanForm({
           <Info size={16} />
           <span>{feedback}</span>
           {pending && (
-            <button type="button" className="text-link" onClick={() => controller.current?.abort()}>
+            <button type="button" className="text-link" onClick={cancel}>
               Cancel
             </button>
           )}

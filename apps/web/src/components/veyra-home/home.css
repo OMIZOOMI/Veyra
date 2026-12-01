@@ -8547,3 +8547,9 @@ html:has(.veyra-home) {
     grid-template-columns: 1fr;
   }
 }
+
+.veyra-home .veyra-scan .comparison-home-link {
+  display: flex;
+  width: fit-content;
+  margin-top: 0.65rem;
+}

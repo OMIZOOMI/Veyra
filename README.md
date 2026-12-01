@@ -14,6 +14,7 @@ Veyra helps website owners and developers understand what needs attention, why i
 - **Worth checking** — Review navigation suggestions, duplicate page titles, missing share-preview fields, and indexing restrictions.
 - **Evidence traceability** — Follow each finding back to the recorded page and supporting check.
 - **Repeat scans** — See whether an observed problem has been fixed after making changes.
+- **Environment comparison (V1.4)** — Check staging against production before a release and trace differences back to evidence on each website.
 
 ## Inside a report
 
@@ -26,6 +27,12 @@ Veyra helps website owners and developers understand what needs attention, why i
 1. Paste a public website address — no `https://` needed.
 2. Review **Problems** and **Worth checking** in plain English.
 3. Make a change, then select **Scan again** to compare the results.
+
+Select **Compare staging and production** to review a candidate deployment
+against the live baseline. Enter two distinct website origins at the same page
+path. Veyra checks up to three pages in each environment, reports new and
+resolved problems alongside review-only suggestions, and marks unmatched
+coverage explicitly. Select **Compare again** after making changes.
 
 ## Under the surface
 
@@ -63,6 +70,7 @@ pnpm veyra:local --target http://localhost:3000/
 | --- | --- |
 | Frontend | Next.js, React, TypeScript |
 | Scanner | Deterministic, read-only HTTP/HTML collection; up to 8 pages and 45 seconds |
+| Comparison | Up to 3 pages per environment, 45 seconds combined; route-matched evidence |
 | Reliability | URL, SSRF/egress and origin safeguards; bounded report storage |
 | Quality | Vitest and Playwright, including desktop and mobile Chromium/WebKit |
 | Deployment | Single-instance Node service on Render |

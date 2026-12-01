@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ScanForm } from "../../components/scan-form";
 import { localRuntime } from "../../lib/local-runtime";
-import { localReportHistory } from "../../lib/report-store";
+import { localComparisonHistory, localReportHistory } from "../../lib/report-store";
 import "./workspace.css";
 
 export const runtime = "nodejs";
@@ -13,7 +13,10 @@ export const metadata: Metadata = { title: "Veyra Local", robots: { index: false
 export default async function LocalWorkspace() {
   const local = localRuntime();
   if (!local) notFound();
-  const history = await localReportHistory();
+  const [history, comparisons] = await Promise.all([
+    localReportHistory(),
+    localComparisonHistory(),
+  ]);
   const date = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "medium" });
   return (
     <main className="veyra-report local-workspace" id="main">
@@ -21,6 +24,9 @@ export default async function LocalWorkspace() {
         <h1>Veyra Local</h1>
         <p>Scan the site you selected when you launched Veyra Local.</p>
         <ScanForm localTarget={local.targetUrl} />
+        <Link href="/compare" className="text-link">
+          Compare staging and production
+        </Link>
       </header>
       <section aria-labelledby="local-history">
         <h2 id="local-history">Scan history</h2>
@@ -38,6 +44,25 @@ export default async function LocalWorkspace() {
                   {findingCount === 1 ? "problem" : "problems"} flagged
                   {status === "partial" && " · Partial scan"}
                 </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="local-comparisons">
+        <h2 id="local-comparisons">Comparison history</h2>
+        {comparisons.length === 0 ? (
+          <p>Your comparisons will appear here.</p>
+        ) : (
+          <ul className="navigation-suggestion-list">
+            {comparisons.map(({ id, staging, production }) => (
+              <li key={id}>
+                <Link href={`/compare/${id}`} prefetch={false} className="text-link">
+                  <time dateTime={staging.startedAt}>
+                    {date.format(new Date(staging.startedAt))}
+                  </time>
+                </Link>
+                <p>Production: {production.targetUrl}</p>
               </li>
             ))}
           </ul>

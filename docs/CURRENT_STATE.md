@@ -1,5 +1,78 @@
 # Current state
 
+## Veyra V1.4 release candidate (2026-12-01)
+
+Branch `release/veyra-v1.4` starts at deployed V1.3 commit `1cf3e13` in the
+separate `veyra-v1.4-rc` worktree. The original four prototype modifications
+retained their baseline binary diff checksum.
+
+The public homepage and Veyra Local workspace now link to `/compare`.
+The shared scan admission handler accepts `POST /api/comparisons` with
+staging and production URLs. It validates both inputs, collects the two
+environments sequentially, and stores the validated snapshots together.
+The comparison uses exact path identity across the two origins, keeping
+case and trailing slashes significant. It separates new, fixed, unchanged
+and unverified problems, plus navigation and pre-launch advisory differences.
+Duplicate title groups are compared by route pairs and missing preview
+fields individually. A fix requires matching observed evidence. Coverage
+lists returned HTTP statuses, redirects, failed collections and routes not
+checked on either side. Evidence links open the existing report UI and
+preserve the original scan identity, check contents and provenance.
+Compare again recollects both sites and verifies earlier staging regressions
+independently of changes on production.
+
+For local comparisons, staging is the exact URL selected at launcher startup
+and production goes through the existing public scanner. The scope permits
+local-to-public comparison while keeping the single authorized local origin.
+Each comparison uses up to three page attempts per environment, at most ten
+safe-request operations combined, a 45-second collection deadline, and two
+charges against the six-starts-per-minute quota. One active collection at a
+time is shared across single scans and comparisons. Paired records use the
+existing 4 MiB and 20-record storage ceilings and hosted expiry. See
+[security boundaries](SECURITY.md#environment-comparison-v14).
+
+TDD acceptance evidence:
+
+| Case | RED checkpoint | GREEN evidence |
+| --- | --- | --- |
+| Cross-origin path-matched comparison and public admission | `dfb85de` — the comparison module was absent | `dfd9c1e` — 53 focused comparison, API and storage tests passed |
+| Browser flow, persisted paired records and incomplete coverage | `869546e` — the desktop Chromium test could not find the comparison entry link | Eight focused Chromium/WebKit UI tests passed, showing evidence and a repaired staging regression after Compare again |
+| Counterpart HTML requirement | `5e4296e` — a non-HTML response was wrongly treated as evidence of a new HTML-size problem | 64 focused tests passed after requiring affirmative comparable observations |
+
+Final verification:
+
+- `pnpm build` including workspace typecheck passed. Locked dependencies were
+  installed from the existing offline pnpm cache. The environment's virtual
+  store setting produced a pnpm warning; validation ran against the frozen
+  install with its dependency preflight in warning mode.
+- `pnpm test --coverage` with V8 coverage passed all 1,985 tests across 59 files.
+  Overall line coverage was 89.32% and branch coverage 83.03%. The comparison
+  logic reached 96.69% lines and 84.61% branches. The scanner smoke test also
+  passed in isolation.
+- Full production Playwright across desktop/mobile Chromium and WebKit passed
+  112 tests before the final evidence refinement. On the final build, 111
+  passed immediately and the existing desktop WebKit disclosure check in
+  `product.spec.ts:129` missed its click. It passed on an isolated rerun.
+  The new comparison tests passed in all four profiles. Desktop and mobile
+  traces were inspected and showed readable forms, reports and evidence.
+- Browser-worker fixtures passed 47/47 on the final build. No engine or worker
+  changes. Linux-host confinement remains outside this macOS validation.
+- Changed-file Biome passed on 23 code files. Git whitespace checks passed.
+  Repository-wide lint retains 11 errors, five warnings and four informational
+  diagnostics in the prototype baseline.
+
+The diff review confirmed the original network gate and Render configuration,
+the dependency lockfile, and demo boundaries were preserved. No new
+credentials, browser execution or arbitrary target request mechanism was
+introduced. All target collection during development used controlled fixtures;
+the public comparison API test substitutes fixture responses at the existing
+transport boundary, and the local API test uses a real loopback development
+server with a controlled public baseline. The browser acceptance test supplies
+paired controlled reports and exercises the production rendering and rescan
+navigation. No public website was scanned.
+
+**Next task:** owner review of the V1.4 release candidate.
+
 ## Veyra V1.3 release candidate (2026-11-30)
 
 Branch `release/veyra-v1.3` starts at deployed V1.2 commit `36b7fbd` in the

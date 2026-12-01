@@ -63,6 +63,7 @@ function sameOrigin(request: Request, publicOrigin: string | undefined) {
   );
 }
 
+const scanStartsPerMinute = 6;
 const comparisonPages = 3;
 const comparisonTimeoutMs = Math.floor(SCAN_LIMITS.scanTimeoutMs / 2);
 
@@ -172,8 +173,8 @@ async function handleRequest(request: Request, compare: boolean): Promise<Respon
       { message: "Another scan is running right now. Please wait a few seconds and try again." },
       429,
     );
-  if (admission.starts.length + targets.length > 6) {
-    const releaseIndex = admission.starts.length + targets.length - 7;
+  if (admission.starts.length + targets.length > scanStartsPerMinute) {
+    const releaseIndex = admission.starts.length + targets.length - scanStartsPerMinute - 1;
     const releaseAt = [...admission.starts].sort((a, b) => a - b)[releaseIndex] ?? now;
     const seconds = Math.ceil((60000 - (now - releaseAt)) / 1000);
     return reply(

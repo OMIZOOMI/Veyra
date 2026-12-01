@@ -84,16 +84,20 @@ async function readRecord(id: string): Promise<unknown> {
 }
 
 export async function readReport(id: string): Promise<ScanReport | null> {
-  const result = ScanReportSchema.safeParse(await readRecord(id));
-  if (!result.success) return null;
-  const report = result.data;
-  const local = localRuntime();
-  return report.summary.id === id &&
-    report.summary.source === "live" &&
-    report.investigation &&
-    (!local || report.summary.targetUrl === local.targetUrl)
-    ? report
-    : null;
+  try {
+    const result = ScanReportSchema.safeParse(await readRecord(id));
+    if (!result.success) return null;
+    const report = result.data;
+    const local = localRuntime();
+    return report.summary.id === id &&
+      report.summary.source === "live" &&
+      report.investigation &&
+      (!local || report.summary.targetUrl === local.targetUrl)
+      ? report
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function parseComparison(input: unknown): EnvironmentComparison | null {
@@ -126,7 +130,9 @@ function parseComparison(input: unknown): EnvironmentComparison | null {
       : validateTargetUrl(staging.data.summary.targetUrl).ok) ||
     !validateTargetUrl(production.data.summary.targetUrl).ok ||
     new URL(staging.data.summary.targetUrl).origin ===
-      new URL(production.data.summary.targetUrl).origin
+      new URL(production.data.summary.targetUrl).origin ||
+    new URL(staging.data.summary.targetUrl).pathname !==
+      new URL(production.data.summary.targetUrl).pathname
   )
     return null;
   return { id: input.id, staging: staging.data, production: production.data };
@@ -139,8 +145,12 @@ export async function saveComparison(input: EnvironmentComparison): Promise<stri
 }
 
 export async function readComparison(id: string): Promise<EnvironmentComparison | null> {
-  const comparison = parseComparison(await readRecord(id));
-  return comparison?.id === id ? comparison : null;
+  try {
+    const comparison = parseComparison(await readRecord(id));
+    return comparison?.id === id ? comparison : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function localReportHistory(): Promise<ScanReport["summary"][]> {

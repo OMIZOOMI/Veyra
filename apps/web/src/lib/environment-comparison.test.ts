@@ -414,13 +414,13 @@ it("compares the existing HTML checks using matched successful source and respon
     const body = stage
       ? `<html><link rel="canonical" href=""><img src="/image.png"><img src="http://example.com/image.png">${"x".repeat(513 * 1024)}</html>`
       : '<html lang="en"><title>Shop</title><meta name="description" content="Shop"><meta name="viewport" content="width=device-width"><img src="/image.png" alt=""><meta property="og:image" content="/cover.png"></html>';
+    const headers: Record<string, string> = { "content-type": "text/html" };
+    if (!stage) headers["content-security-policy"] = "default-src 'self'";
     return {
       ok: true,
       url: url.href,
       statusCode,
-      headers: stage
-        ? { "content-type": "text/html" }
-        : { "content-type": "text/html", "content-security-policy": "default-src 'self'" },
+      headers,
       body: Buffer.from(body),
       history: [{ url: url.href, address: "93.184.216.34", family: 4, statusCode }],
     };
@@ -489,4 +489,18 @@ it("does not confirm a change in HTML size when the counterpart returned a non-H
       (item) => item.title === "HTML body exceeds 512 KiB",
     )?.state,
   ).toBe("unverified");
+});
+
+it("declines a comparison when both scans resolve to the same final environment", async () => {
+  const collect = vi.mocked(safeRequest).getMockImplementation();
+  if (!collect) throw new Error("Missing fixture collector");
+  vi.mocked(safeRequest).mockImplementation(async (input, options) => {
+    const result = await collect(input, options);
+    return result.ok && String(input) === stagingUrl ? { ...result, url: productionUrl } : result;
+  });
+  const response = await handleComparison(request());
+  expect(response.status).toBe(422);
+  expect(await response.json()).toMatchObject({ message: expect.stringContaining("same website") });
+  expect(saveComparison).not.toHaveBeenCalled();
+  expect(admission().active).toBe(false);
 });

@@ -4,6 +4,7 @@ import {
   type Finding,
   type ScanReport,
 } from "@crossexam/contracts";
+import { SCAN_LIMITS } from "@crossexam/scanner/limits";
 import { findingKey, plainFinding, plainNavigationSuggestion } from "./live-checks";
 import { prelaunchObservation } from "./prelaunch-checks";
 
@@ -25,6 +26,7 @@ type Signal = {
 };
 export type Difference = Omit<Signal, "evidenceIds" | "checkedOn"> & {
   state: State;
+  observedOn: "staging" | "production" | "both";
   stagingEvidence: string[];
   productionEvidence: string[];
 };
@@ -44,7 +46,7 @@ function statusEvidence(report: ScanReport, path: string, finalPath = path) {
       item.code === "HTTP_STATUS" &&
       pathOf(item.url) === path &&
       typeof item.data?.finalUrl === "string" &&
-      pathOf(item.data.finalUrl) === finalPath,
+      URL.parse(item.data.finalUrl)?.pathname === finalPath,
   );
 }
 
@@ -79,27 +81,42 @@ function counterpartFinding(report: ScanReport, finding: Finding, other: ScanRep
     switch (original.code) {
       case "HTTP_STATUS": {
         const finalUrl = original.data?.finalUrl;
-        if (typeof finalUrl !== "string") return [];
-        counterpart = statusEvidence(other, path, pathOf(finalUrl));
+        const finalPath = typeof finalUrl === "string" ? URL.parse(finalUrl)?.pathname : undefined;
+        if (!finalPath) return [];
+        counterpart = statusEvidence(other, path, finalPath);
         if (!successful(counterpart)) return [];
-        if (
-          finding.title === "HTML body exceeds 512 KiB" &&
-          typeof counterpart?.data?.responseBytes !== "number"
-        )
+        if (finding.title === "HTML body exceeds 512 KiB") {
+          const bytes = counterpart?.data?.responseBytes;
+          const parsed = other.evidence.find(
+            (item) =>
+              observed(item) &&
+              item.code === "DOCUMENT_METADATA" &&
+              item.url === counterpart?.data?.finalUrl,
+          );
+          if (!parsed || typeof bytes !== "number" || bytes > SCAN_LIMITS.largeHtmlBytes) return [];
+          matched.push(parsed.id);
+        } else if (!finding.title.startsWith("Document returned HTTP ")) {
           return [];
+        }
         break;
       }
       case "DOCUMENT_METADATA": {
         counterpart = checkedDocument(other, path, original.code);
         const field = metadataFields[finding.title];
-        if (!field || typeof counterpart?.data?.[field] !== "string") return [];
+        const value = field ? counterpart?.data?.[field] : null;
+        if (
+          typeof value !== "string" ||
+          !value ||
+          (field === "canonicalStatus" && !["valid-reference", "not-declared"].includes(value))
+        )
+          return [];
         break;
       }
       case "DOCUMENT_STRUCTURE":
         counterpart = checkedDocument(other, path, original.code);
         if (
           finding.title !== "Images omit the alt attribute" ||
-          typeof counterpart?.data?.imagesWithoutAlt !== "number"
+          counterpart?.data?.imagesWithoutAlt !== 0
         )
           return [];
         break;
@@ -109,7 +126,7 @@ function counterpartFinding(report: ScanReport, finding: Finding, other: ScanRep
           finding.title !== "HTTPS HTML declares HTTP resources" ||
           !counterpart ||
           new URL(counterpart.url).protocol !== "https:" ||
-          typeof counterpart.data?.mixedContentCount !== "number"
+          counterpart.data?.mixedContentCount !== 0
         )
           return [];
         break;
@@ -121,8 +138,8 @@ function counterpartFinding(report: ScanReport, finding: Finding, other: ScanRep
         if (
           finding.title !== "No Content-Security-Policy response header" ||
           !other.pages.some((page) => page.depth === 0 && page.path === path) ||
-          !counterpart?.data ||
-          !Object.hasOwn(counterpart.data, "content-security-policy")
+          typeof counterpart?.data?.["content-security-policy"] !== "string" ||
+          !counterpart.data["content-security-policy"]
         )
           return [];
         break;
@@ -206,12 +223,23 @@ function prelaunchSignals(report: ScanReport): Signal[] {
         checkedOn: (other: ScanReport) => {
           if (other.prelaunchSuggestions === undefined) return [];
           const records = paths.map((path) => checkedDocument(other, path, "DOCUMENT_METADATA"));
-          return records.every((item) => {
-            const fresh = item && prelaunchObservation(other, item.id);
-            return fresh && (!duplicate || Boolean(comparablePageTitle(fresh.title)));
-          })
-            ? records.flatMap((item) => (item ? [item.id] : []))
-            : [];
+          const observations = records.map((item) => item && prelaunchObservation(other, item.id));
+          if (observations.some((item) => !item)) return [];
+          // Comparable duplicate-title pairs need both titles, and a missing-preview
+          // or indexing difference needs an actual counterpart observation of absence.
+          if (duplicate) {
+            const titles = observations.map((item) => item && comparablePageTitle(item.title));
+            if (titles.some((title) => !title) || new Set(titles).size !== titles.length) return [];
+          } else if (suggestion.rule === "NOINDEX") {
+            if (observations.some((item) => item?.metaNoindex || item?.headerNoindex)) return [];
+          } else if (
+            observations.some((item) =>
+              item?.sharePreviewMissing.some((missing) => missing === field),
+            )
+          ) {
+            return [];
+          }
+          return records.flatMap((item) => (item ? [item.id] : []));
         },
       }));
     });
@@ -247,6 +275,7 @@ function compareSignals(
         paths: signal.paths,
         detail: signal.detail,
         state,
+        observedOn: onStaging && onProduction ? "both" : onStaging ? "staging" : "production",
         stagingEvidence,
         productionEvidence,
       },
@@ -262,7 +291,10 @@ function routeCoverage(report: ScanReport) {
     if (item.code === "FETCH_FAILURE") {
       if (!covered.has(path)) covered.set(path, "Could not collect");
     } else if (item.code === "HTTP_STATUS" && typeof item.data?.statusCode === "number") {
-      const final = typeof item.data.finalUrl === "string" ? pathOf(item.data.finalUrl) : path;
+      const final =
+        typeof item.data.finalUrl === "string"
+          ? (URL.parse(item.data.finalUrl)?.pathname ?? path)
+          : path;
       covered.set(path, `HTTP ${item.data.statusCode}${final !== path ? ` → ${final}` : ""}`);
     }
   }

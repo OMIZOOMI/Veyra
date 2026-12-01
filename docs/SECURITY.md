@@ -90,6 +90,33 @@ Failed/partial observations produce honest generic messages or partial reports. 
 
 V1.1 navigation review is static and does not add requests or change any discovery/egress/admission policy. It examines at most the first 100 declared anchor links per collected HTML page, retaining at most 40 relevant observations, short (35-character) labels, and 500-character destinations. It skips query-bearing destinations and non-section or opaque/token-like fragments; simple section IDs are retained only as observation text, never fetch instructions. Like other public page text this is not complete secret detection. Missing section IDs and navigation label conflicts are suggestions, not verified browser failures. The stored report remains bounded by the existing storage limit.
 
+### Environment comparison (V1.4)
+
+`POST /api/comparisons` accepts only two string fields, `stagingUrl` and
+`productionUrl`, and responds with the saved comparison ID on success. Both pass the
+same navigation and destination input policy before collection. The existing
+public DNS/IP/peer/TLS and redirect boundary applies independently to both
+public runs. In explicit Veyra Local, staging is the selected entry URL and
+production must pass the public gate. Neither request body nor comparison
+record can grant permission to another loopback origin.
+
+The comparison shares the single-scan Origin/Host and Fetch Metadata checks,
+4 KiB body ceiling, five-second body deadline, one active job, and six-starts
+per-minute quota. It consumes two starts, runs the collectors sequentially,
+and allows three page attempts and 22.5 seconds per environment within a
+45-second overall collection deadline. Each collector may make two conventional
+metadata requests, for a total of at most ten safe-request operations and
+60 connections across redirects, and at most 7 MiB of completed response
+bodies. Cancellation prevents the next collection
+and the paired save. A failure to collect either entry yields no paired report.
+
+Two validated live reports are stored as one atomic record with the existing
+4 MiB size cap and 20-record retention. Hosted records retain the 24-hour
+expiry. Local comparisons are only readable for the selected staging URL.
+Evidence links read the stored snapshots; they do not initiate target requests.
+Comparison conclusions describe observed HTTP and HTML differences with
+unverified outcomes where matching check coverage is missing.
+
 ## Browser boundary research (2026-10-01, before implementation)
 
 Primary references: [Chromium proxy specification](https://chromium.googlesource.com/chromium/src/+/HEAD/net/docs/proxy.md), [Playwright networking](https://playwright.dev/docs/network), [context routing/WebSocket API](https://playwright.dev/docs/api/class-browsercontext), and [Playwright container guidance](https://playwright.dev/docs/docker). Installed Playwright is 1.63.0. Documentation is a design input, not proof of this machine's browser behavior; controlled execution results will be recorded separately.

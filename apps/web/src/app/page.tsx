@@ -87,6 +87,9 @@ export default function HomePage() {
               <a className="text-link" href="/report/demo">
                 See the demo case <span aria-hidden="true">↗</span>
               </a>
+              <a className="text-link comparison-home-link" href="/compare">
+                Compare staging and production
+              </a>
             </div>
           </section>
           <section

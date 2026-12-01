@@ -39,10 +39,12 @@ export function ReportView({
   report,
   comparison,
   localTarget,
+  comparisonContext,
 }: {
   report: ScanReport;
   comparison?: ScanComparison;
   localTarget?: string;
+  comparisonContext?: { href: string; environment: "staging" | "production"; evidenceId?: string };
 }) {
   const live = report.summary.source === "live";
   const detailsViews = live
@@ -53,8 +55,14 @@ export function ReportView({
       ] as const)
     : investigationViews;
   const limited = live && (report.summary.status === "partial" || Boolean(pageLimitNotice(report)));
-  const [section, setSection] = useState<Section>("overview");
-  const [query, setQuery] = useState("");
+  const [section, setSection] = useState<Section>(
+    comparisonContext?.evidenceId ? "evidence" : "overview",
+  );
+  const [query, setQuery] = useState(
+    comparisonContext?.evidenceId
+      ? evidenceLabel(report.evidence, comparisonContext.evidenceId)
+      : "",
+  );
   const [severity, setSeverity] = useState("all");
   const [openFinding, setOpenFinding] = useState<string | null>(null);
   const [exported, setExported] = useState(false);
@@ -134,14 +142,28 @@ export function ReportView({
           <ChevronRight size={13} />
           <span>{live ? "Your report" : "Investigation 001"}</span>
         </div>
-        <Link className="text-link" href={localTarget ? "/local#scan" : "/#scan"}>
-          New scan <Plus size={15} />
-        </Link>
+        {comparisonContext ? (
+          <Link className="text-link" href={comparisonContext.href}>
+            Back to comparison
+          </Link>
+        ) : (
+          <Link className="text-link" href={localTarget ? "/local#scan" : "/#scan"}>
+            New scan <Plus size={15} />
+          </Link>
+        )}
       </header>
       <main id="main" className="report-paper">
         <div className={`fixture-notice ${live ? "live-notice" : ""} report-boundary-strip`}>
           <FlaskConical size={15} />
-          <strong>{localTarget ? "LOCAL REPORT" : live ? "LIVE REPORT" : "DEMO REPORT"}</strong>
+          <strong>
+            {comparisonContext
+              ? `${comparisonContext.environment.toUpperCase()} SNAPSHOT`
+              : localTarget
+                ? "LOCAL REPORT"
+                : live
+                  ? "LIVE REPORT"
+                  : "DEMO REPORT"}
+          </strong>
           <span>
             {live
               ? "Checks based on the pages your website sent back."
@@ -180,7 +202,7 @@ export function ReportView({
             </div>
           </div>
           <div className="report-actions">
-            {live && (
+            {live && !comparisonContext && (
               <ScanForm
                 localTarget={localTarget}
                 repeat={{ targetUrl: report.summary.targetUrl, reportId: report.summary.id }}

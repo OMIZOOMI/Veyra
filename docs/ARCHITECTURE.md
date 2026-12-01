@@ -42,6 +42,8 @@ The existing Linux probe has a fixed `collector` mode. It collects rich and boun
 Browser → apps/web → local POST /api/scans → DeterministicScanRunner
               ├─ /report/demo: synthetic fixture
               ├─ /report/[id]: validated local live report
+              ├─ POST /api/comparisons: shared admission, two sequential scans
+              ├─ /compare/[id]: path-matched diff of two validated snapshots
               └─ shared browser-safe early URL policy
 
 Local CLI → apps/scanner → safeRequest → bounded HTTP/HTML investigation

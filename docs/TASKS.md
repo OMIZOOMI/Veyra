@@ -31,7 +31,14 @@ Status: `[x]` done, `[ ]` pending. Days are sequencing guidance, not delivery pr
 - [x] Package a source archive and checksum with setup instructions.
 - [ ] Owner review before a GitHub release.
 
-Later releases: V1.4 staging/live comparison; V2 visual and responsive inspection; V3 authorized functional testing; V4 repository integration and developer workflows.
+## Veyra V1.4 — Staging versus production comparison
+
+- [x] Compare two environments through the existing deterministic collector and shared admission control.
+- [x] Match exact route paths across origins, classify problem and advisory differences, link both sets of evidence, and expose incomplete coverage.
+- [x] Verify repair on Compare again, retain paired records, and preserve the selected local staging boundary.
+- [ ] Owner review before publishing the release candidate.
+
+Later releases: V2 visual and responsive inspection; V3 authorized functional testing; V4 repository integration and developer workflows.
 
 ## Veyra V2 — Inside the website
 
